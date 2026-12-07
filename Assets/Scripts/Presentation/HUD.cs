@@ -52,7 +52,7 @@ namespace DarkRoad
             var scaler = root.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = 1f; // match height: same HUD size on 1080p/1440p/4K and on 16:10, 21:9, 32:9
             runner = root.AddComponent<Runner>();
             var rt = (RectTransform)root.transform;
 

@@ -85,6 +85,9 @@ namespace DarkRoad.EditorTools
             catch (Exception e) { Debug.LogWarning("[Setup] activeInputHandler: " + e.Message); }
             try { PlayerSettings.companyName = "DarkRoad"; PlayerSettings.productName = "Dark Road"; } catch { }
             try { PlayerSettings.defaultIsNativeResolution = true; PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; } catch { }
+            // any display: 1080p / 1440p (2K) / 4K / ultrawide; resizable window, Alt+Enter + F11 (DisplayOptions.cs) switch modes
+            try { PlayerSettings.resizableWindow = true; PlayerSettings.allowFullscreenSwitch = true; PlayerSettings.visibleInBackground = true; } catch { }
+            try { PlayerSettings.defaultScreenWidth = 2560; PlayerSettings.defaultScreenHeight = 1440; } catch { } // windowed fallback size
             try { PlayerSettings.runInBackground = true; } catch { }
         }
 
