@@ -52,7 +52,7 @@ If `Resources/Stops` is missing, everything falls back to primitives + `Mats` ma
 
 ## Tuning
 - Layout constants are at the top of `BuildGasStation` / `BuildRangerStation` (local frame: x = right of road, z = travel).
-- Light lumens: canopy 4200, porch 2600, kiosk interior 1100. Flicker rates are the `AddFlicker(..., dropouts, stutter, buzz)` args.
+- Light lumens: canopy 2400 (+LookKit flare), porch 2600 (+flare), kiosk interior 1100. Flicker rates are the `AddFlicker(..., dropouts, stutter, buzz)` args.
 - Emissive strengths and letter colors are in `StopsSetup.BuildSurfaceMaterials` (re-run `tools/unity.sh area Stops`).
 - Props snap with `WorldBuilder.GroundHeight`, or the top of a registered slab (`Sy`). Slabs extend down below the lowest ground under them.
 

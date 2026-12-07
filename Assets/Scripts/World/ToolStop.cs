@@ -290,11 +290,12 @@ namespace DarkRoad
                     if (dyingOne) dying = r; else if (!dead) onTubes.Add(r);
                     k++;
                 }
-            var canopyLight = StopKit.MakeLight(t, "CanopyLight", new Vector3(ccx, deckY - 0.25f, 0f), Quaternion.Euler(90f, 0f, 0f), LightType.Spot, cool, 4200f, 26f, true, 150f);
+            var canopyLight = StopKit.MakeLight(t, "CanopyLight", new Vector3(ccx, deckY - 0.25f, 0f), Quaternion.Euler(90f, 0f, 0f), LightType.Spot, cool, 2400f, 24f, true, 150f);
+            LookKit.AddFlare(canopyLight, 0.45f, 1f);
             AddFlicker(canopyLight.gameObject, new[] { canopyLight }, onTubes.ToArray(), tubeOn, tubeOff, 0.08f, false, 0.06f);
             if (dying != null)
             {
-                var dl = StopKit.MakeLight(t, "DyingTubeLight", dying.transform.localPosition + Vector3.down * 0.3f, Quaternion.identity, LightType.Point, cool, 700f, 9f, false);
+                var dl = StopKit.MakeLight(t, "DyingTubeLight", dying.transform.localPosition + Vector3.down * 0.3f, Quaternion.identity, LightType.Point, cool, 450f, 8f, false);
                 AddFlicker(dl.gameObject, new[] { dl }, new[] { dying }, tubeOn, tubeOff, 0.9f, true, 0.2f);
             }
 
@@ -560,6 +561,7 @@ namespace DarkRoad
             // porch light (the one shadow caster here) + lantern
             var wl = StopKit.Prop("wall_lamp", t, new Vector3(cx0 - 0.02f, foot + 2.05f, -0.35f), Quaternion.Euler(0f, -90f, 0f), new Vector3(0.2f, 0.3f, 0.2f), StopKit.E("Stops_BulbWarm", new Color(1f, 0.8f, 0.55f), 16f), false);
             var porch = StopKit.MakeLight(t, "PorchLight", new Vector3(cx0 - 0.35f, foot + 1.95f, -0.35f), Quaternion.LookRotation(new Vector3(-0.75f, -1f, 0f)), LightType.Spot, warmC, 2600f, 18f, true, 140f);
+            LookKit.AddFlare(porch, 0.6f, 0.8f);
             AddFlicker(porch.gameObject, new[] { porch }, StopKit.GlassRenderers(wl), StopKit.Opt("Stops_LampGlass"), StopKit.Opt("Stops_BulbOff"), 0.05f, false, 0.03f);
             StopKit.Prop("lantern", t, new Vector3(postX, foot + 0.99f, -2.3f), Quaternion.Euler(0f, 30f, 0f), new Vector3(0.12f, 0.29f, 0.12f), StopKit.E("Stops_BulbWarm", new Color(1f, 0.8f, 0.55f), 16f), false);
             var lan = StopKit.MakeLight(t, "LanternLight", new Vector3(postX, foot + 1.15f, -2.3f), Quaternion.identity, LightType.Point, new Color(1f, 0.62f, 0.3f), 160f, 5f, false);
@@ -618,7 +620,6 @@ namespace DarkRoad
             StopKit.Box(t, "BenchTop", new Vector3(wbx, wy + 0.88f, wbz), new Vector3(0.7f, 0.06f, 1.6f), planks, true);
             foreach (var lg in new[] { new Vector2(-0.3f, -0.72f), new Vector2(0.3f, -0.72f), new Vector2(-0.3f, 0.72f), new Vector2(0.3f, 0.72f) })
                 StopKit.Box(t, "BenchLeg", new Vector3(wbx + lg.x, wy + 0.43f, wbz + lg.y), new Vector3(0.07f, 0.86f, 0.07f), woodp, false);
-            StopKit.Box(t, "PegBoard", new Vector3(wbx + 0.33f, wy + 1.45f, wbz), new Vector3(0.04f, 1.1f, 1.6f), planks, false);
             toolVisuals.Add(StopKit.Prop("wrench", t, new Vector3(wbx - 0.05f, wy + 0.92f, wbz - 0.3f), Quaternion.Euler(90f, 70f, 0f), new Vector3(0.07f, 0.03f, 0.25f), steel, false, 1.6f));
             StopKit.Prop("axe", t, new Vector3(wbx + 0.27f, wy + 1.0f, wbz + 0.45f), Quaternion.Euler(0f, -90f, 0f), new Vector3(0.05f, 0.63f, 0.21f), woodp, false);
             StopKit.Prop("jerrycan", t, new Vector3(wbx - 0.1f, wy, wbz + 1.1f), Quaternion.Euler(0f, 20f, 0f), new Vector3(0.35f, 0.45f, 0.17f), red, false);

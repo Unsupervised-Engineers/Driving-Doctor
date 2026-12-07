@@ -232,11 +232,14 @@ namespace DarkRoad
             for (int s = -1, k = 0; s <= 1; s += 2, k++)
             {
                 var l = SpotLight(car, "Headlight" + k, new Vector3(0.60f * s, 0.70f, 2.32f), new Vector3(3.2f, 2.5f * s, 0),
-                    6500f, 90f, 64f, new Color(1f, 0.93f, 0.8f), k == 0);
+                    6500f, 90f, 64f, LookKit.Halogen, k == 0);
                 l.innerSpotAngle = 64f * 0.6f;
                 if (cookie) l.cookie = cookie;
                 var hd = l.GetComponent<HDAdditionalLightData>();
                 if (hd) { hd.volumetricDimmer = 0.55f; hd.shadowNearPlane = 0.2f; }
+                try { LookKit.SetupHeadlight(l, true); } catch (System.Exception e) { Debug.LogWarning("[Vehicle] LookKit headlight: " + e.Message); }
+                if (hd) hd.volumetricDimmer = 0.8f;
+                l.spotAngle = 64f; l.innerSpotAngle = 64f * 0.6f;
                 p.headlights[k] = l;
             }
             // tail + brake glow

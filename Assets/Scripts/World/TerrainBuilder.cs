@@ -104,6 +104,8 @@ namespace DarkRoad
                 t.shadowCastingMode = ShadowCastingMode.On;
                 t.drawTreesAndFoliage = true;
                 Terrain = t;
+                RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+                RenderPipelineManager.beginCameraRendering += OnBeginCamera;
                 Debug.Log($"[Terrain] built {2 * ext}m x {sizeY:F0}m, {layersAll.Length} layers, {td.detailPrototypes.Length} detail protos in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms");
                 return true;
             }
@@ -120,6 +122,17 @@ namespace DarkRoad
         public static float Height(float x, float z)
         {
             return Terrain.SampleHeight(new Vector3(x, 0f, z)) + Terrain.GetPosition().y;
+        }
+
+        /// Per-camera detail culling: HDRP calls this BEFORE culling each camera, so the small mirror cameras
+        /// (Mirrors.cs: "MirrorCam_*", render to a RenderTexture) skip all terrain grass/ferns/shrubs.
+        public static bool MirrorDetails = false;
+        static void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (Terrain == null) { RenderPipelineManager.beginCameraRendering -= OnBeginCamera; return; }
+            bool mirror = cam.targetTexture != null && cam.name.StartsWith("MirrorCam");
+            bool draw = !mirror || MirrorDetails;
+            if (Terrain.drawTreesAndFoliage != draw) Terrain.drawTreesAndFoliage = draw;
         }
 
         // ------------------------------------------------------------------ helpers
@@ -230,7 +243,7 @@ namespace DarkRoad
             if (all == null || all.Length == 0) { Debug.LogWarning("[Terrain] no detail prefabs"); return; }
             Array.Sort(all, (a, b) => string.CompareOrdinal(a.name, b.name));
             var protos = new List<DetailPrototype>();
-            var kinds = new List<int>();     // 0 grass short, 1 grass tall, 2 fern, 3 shrub, 4 sorrel
+            var kinds = new List<int>();     // 0 grass short, 1 grass tall, 2 fern, 3 shrub, 4 sorrel, 5 dry grass
             void Add(GameObject p, int kind, float minW, float maxW, float minH, float maxH, float align)
             {
                 var dp = new DetailPrototype
@@ -246,7 +259,8 @@ namespace DarkRoad
             foreach (var p in all)
             {
                 string n = p.name;
-                if (n.StartsWith("grass")) { Add(p, 0, 0.55f, 1.05f, 0.45f, 1.05f, 0.6f); Add(p, 1, 0.75f, 1.25f, 1.0f, 1.7f, 0.4f); }
+                if (n.StartsWith("grass_card_dry")) { Add(p, 5, 0.5f, 1.1f, 0.4f, 1.0f, 0.6f); Add(p, 5, 0.7f, 1.2f, 0.9f, 1.6f, 0.4f); }
+                else if (n.StartsWith("grass")) { Add(p, 0, 0.5f, 1.05f, 0.35f, 1.0f, 0.6f); Add(p, 1, 0.7f, 1.25f, 1.0f, 1.8f, 0.4f); }
                 else if (n.StartsWith("fern")) Add(p, 2, 0.75f, 1.3f, 0.75f, 1.35f, 0.7f);
                 else if (n.StartsWith("shrub_sorrel")) Add(p, 4, 0.8f, 1.5f, 0.8f, 1.5f, 0.8f);
                 else if (n.StartsWith("shrub")) Add(p, 3, 0.8f, 1.4f, 0.7f, 1.4f, 0.2f);
@@ -258,8 +272,8 @@ namespace DarkRoad
             td.detailPrototypes = protos.ToArray();
 
             // which prototype indices belong to each kind
-            var byKind = new List<int>[5];
-            for (int k = 0; k < 5; k++) byKind[k] = new List<int>();
+            var byKind = new List<int>[6];
+            for (int k = 0; k < 6; k++) byKind[k] = new List<int>();
             for (int i = 0; i < kinds.Count; i++) byKind[kinds[i]].Add(i);
 
             var layers = new int[protos.Count][,];
@@ -295,7 +309,11 @@ namespace DarkRoad
                     {
                         bool tall = Rand(i, j, 2) < 0.15f + 0.3f * verge;
                         var list = tall && byKind[1].Count > 0 ? byKind[1] : byKind[0];
-                        if (list.Count > 0) layers[list[0]][j, i] = Mathf.Min(count, 4);
+                        // dry / dead clumps: mostly right at the verge, in noise patches
+                        float pd = Mathf.PerlinNoise(x * 0.09f + 51.3f, z * 0.09f + 7.4f);
+                        float dryP = (0.12f + 0.45f * (1f - S(HW + 2f, HW + 7f, rd))) * S(0.3f, 0.65f, pd);
+                        if (byKind[5].Count > 0 && Rand(i, j, 10) < dryP) list = byKind[5];
+                        if (list.Count > 0) layers[list[(int)(Rand(i, j, 11) * list.Count) % list.Count]][j, i] = Mathf.Min(count, 4);
                     }
                     // ferns in the forest (clustered)
                     if (rd > HW + 4.5f && byKind[2].Count > 0)

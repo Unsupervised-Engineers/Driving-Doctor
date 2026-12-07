@@ -651,6 +651,7 @@ namespace DarkRoad
                     housing.transform.localScale = new Vector3(0.12f, 0.2f, 0.06f);
                     housing.GetComponent<Renderer>().sharedMaterial = Mat("RS_ConeBase");
                     var l = WorldBuilder.MakeLight("AmberBlink", lamp.transform, new Vector3(0, 0, 0.3f), LightType.Point, new Color(1f, 0.55f, 0.1f), 160f, 9f, false);
+                    try { LookKit.AddFlare(l, 0.7f, 0.7f); } catch (Exception) { }
                     var bl = lamp.AddComponent<RoadsideBlinker>(); bl.lightSrc = l; bl.lens = lens.GetComponent<Renderer>();
                 }
             }

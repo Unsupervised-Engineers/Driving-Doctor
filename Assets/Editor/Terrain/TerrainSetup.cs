@@ -280,7 +280,9 @@ namespace DarkRoad.EditorTools
         {
             // Road: asphalt_01, wet (raised smoothness) + puddle / edge-dirt detail map along the road (UV0.v = s / 8.4 m).
             var road = TexMat("RoadAsphalt", "asphalt_01", new Color(0.46f, 0.46f, 0.48f), 0.5f, 0.9f);
-            road.SetTextureScale("_BaseColorMap", new Vector2(2f, 2f));
+            // fine aggregate (~1 m tile across the 8.4 m road), soft normals: wetness comes from smoothness + puddles, not bumps
+            road.SetTextureScale("_BaseColorMap", new Vector2(8f, 8f));
+            road.SetFloat("_NormalScale", 0.4f);
             var det = T(TEX + "/road_wear_detail.png");
             if (det != null)
             {
@@ -455,7 +457,13 @@ namespace DarkRoad.EditorTools
             ClearFolder(RES + "/Details");
             // grass card: 3 crossed quads, alpha-clipped Poly-Haven-derived tuft texture
             var grassMat = LitMat("Grass", T(TEX + "/grass_tuft_card.png"), null, null, new Color(0.55f, 0.6f, 0.42f), 0.25f, 0f, true, true, 0.45f);
-            SavePrefab(RES + "/Details/grass_card.prefab", SaveMesh(GrassCard(), RES + "/Meshes/grass_card.asset", false), grassMat, ShadowCastingMode.Off, 0f);
+            var grassMesh = SaveMesh(GrassCard(), RES + "/Meshes/grass_card.asset", false);
+            SavePrefab(RES + "/Details/grass_card.prefab", grassMesh, grassMat, ShadowCastingMode.Off, 0f);
+            // colour variants: olive and dry/dead (brown) clumps for the verges
+            var olive = LitMat("GrassOlive", T(TEX + "/grass_tuft_card.png"), null, null, new Color(0.6f, 0.56f, 0.32f), 0.22f, 0f, true, true, 0.45f);
+            SavePrefab(RES + "/Details/grass_card_olive.prefab", grassMesh, olive, ShadowCastingMode.Off, 0f);
+            var dry = LitMat("GrassDry", T(TEX + "/grass_tuft_card.png"), null, null, new Color(0.82f, 0.58f, 0.3f), 0.18f, 0f, true, true, 0.45f);
+            SavePrefab(RES + "/Details/grass_card_dry.prefab", grassMesh, dry, ShadowCastingMode.Off, 0f);
 
             Plant("fern_02", 0.8f, 1.5f, new Color(0.75f, 0.8f, 0.7f));
             Plant("shrub_03", 0.9f, 1.6f, new Color(0.75f, 0.75f, 0.7f));

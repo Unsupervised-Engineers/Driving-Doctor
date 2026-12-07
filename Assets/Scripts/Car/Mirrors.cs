@@ -99,6 +99,7 @@ namespace DarkRoad
             var cam = camGo.AddComponent<Camera>();
             var hd = camGo.GetComponent<HDAdditionalCameraData>();
             if (hd == null) hd = camGo.AddComponent<HDAdditionalCameraData>();
+            try { LookKit.ConfigureCheapCamera(cam, 0.4f, false); } catch (System.Exception e) { Debug.LogWarning("[Mirrors] LookKit: " + e.Message); }
             try { CheapFrameSettings(hd); } catch (System.Exception e) { Debug.LogWarning("[Mirrors] frame settings: " + e.Message); }
             cam.targetTexture = rt;
             cam.fieldOfView = fov;

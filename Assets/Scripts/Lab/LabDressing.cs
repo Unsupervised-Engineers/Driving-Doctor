@@ -799,7 +799,7 @@ namespace DarkRoad
             Vector3 wp = Fp(n, u, 3.65f);
             WP(lit ? "security_light" : "security_light_off", wp, n, new Vector3(0.3f, 0.5f, 0.4f), new Color(0.3f, 0.3f, 0.3f));
             if (!lit) return;
-            var l = FlickerLight.MakeLight(props, wp + n * 0.45f + Vector3.up * 0.15f, LightType.Spot, new Color(1f, 0.82f, 0.6f), 1100f, 14f, false, "SecurityLight");
+            var l = FlickerLight.MakeLight(props, wp + n * 0.45f + Vector3.up * 0.15f, LightType.Spot, new Color(1f, 0.82f, 0.6f), 1100f, 14f, false, "SecurityLamp");
             l.transform.rotation = Quaternion.LookRotation(n * 0.6f + Vector3.down);
             l.spotAngle = 110f; l.innerSpotAngle = 50f;
             SetVolumetric(l, 0.8f);
@@ -822,7 +822,7 @@ namespace DarkRoad
                 Vector3 target = new Vector3(s * 3f, 2.8f, -FaceOut);
                 Vector3 dir = target - (p + Vector3.up * 1.75f);
                 P("flood_standing", p, Yaw(dir), new Vector3(0.9f, 1.8f, 0.5f), new Color(0.3f, 0.3f, 0.3f), true);
-                var l = FlickerLight.MakeLight(props, p + Vector3.up * 1.75f + dir.normalized * 0.4f, LightType.Spot, new Color(0.88f, 0.93f, 1f), 4200f, 26f, s < 0, "FloodLight");
+                var l = FlickerLight.MakeLight(props, p + Vector3.up * 1.75f + dir.normalized * 0.4f, LightType.Spot, new Color(0.88f, 0.93f, 1f), 4200f, 26f, s < 0, "FloodLamp");
                 l.transform.rotation = Quaternion.LookRotation(dir);
                 l.spotAngle = 70f; l.innerSpotAngle = 30f;
                 SetVolumetric(l, 1.2f);
