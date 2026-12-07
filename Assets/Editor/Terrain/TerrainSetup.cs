@@ -22,12 +22,16 @@ namespace DarkRoad.EditorTools
         {
             EnsureFolder(RES); EnsureFolder(RES + "/Layers"); EnsureFolder(RES + "/Mats"); EnsureFolder(RES + "/Meshes");
             EnsureFolder(RES + "/Details"); EnsureFolder(RES + "/Rocks"); EnsureFolder(RES + "/Props");
+            Step("heightMasks", BuildHeightMasks);
+            Step("lineWear", BuildLineWearTexture);
+            AssetDatabase.Refresh();
             ConfigureTextures();
             ConfigureModels();
             AssetDatabase.Refresh();
             Step("layers", BuildTerrainLayers);
             Step("terrainMat", BuildTerrainMaterial);
             Step("surfaceMats", BuildSurfaceMaterials);
+            Step("lineMats", BuildLineMaterials);
             Step("details", BuildDetails);
             Step("rocks", BuildRocks);
             Step("lamp", BuildStreetLamp);
@@ -60,9 +64,9 @@ namespace DarkRoad.EditorTools
                 if (ti == null) continue;
                 string f = Path.GetFileName(p).ToLowerInvariant();
                 bool normal = f.Contains("_nor_gl");
-                bool linear = normal || f.Contains("_mask") || f.Contains("_rough") || f.Contains("_metal") || f.Contains("road_wear_detail") || f.Contains("_alpha_");
-                bool alpha = f.Contains("withalpha") || f.Contains("grass_tuft_card");
-                int max = f.Contains("grass_tuft_card") ? 512 : (p.StartsWith(TEX) && !f.Contains("road_wear") ? 2048 : 1024);
+                bool linear = normal || f.Contains("_mask") || f.Contains("_tmask") || f.Contains("_rough") || f.Contains("_metal") || f.Contains("road_wear_detail") || f.Contains("_alpha_");
+                bool alpha = f.Contains("withalpha") || f.Contains("grass_tuft_card") || f.Contains("line_wear");
+                int max = f.Contains("grass_tuft_card") || f.Contains("line_wear") ? 512 : (p.StartsWith(TEX) && !f.Contains("road_wear") ? 2048 : 1024);
                 var type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 bool changed = ti.textureType != type || ti.sRGBTexture != !linear || ti.alphaIsTransparency != alpha || ti.maxTextureSize != max || !ti.mipmapEnabled;
                 if (!changed) continue;
@@ -114,7 +118,6 @@ namespace DarkRoad.EditorTools
             new LayerDef { id = "mud_forest",            tile = 3.0f, smin = 0.15f, smax = 0.85f, tint = new Color(0.95f, 0.95f, 0.95f) },
             new LayerDef { id = "leaf_scattered_gravel", tile = 2.2f, smin = 0.05f, smax = 0.7f, tint = Color.white },
             new LayerDef { id = "rock_wall_02",          tile = 7.0f, smin = 0.05f, smax = 0.6f, tint = new Color(0.85f, 0.85f, 0.85f) },
-            new LayerDef { id = "mossy_rock",            tile = 5.0f, smin = 0.0f, smax = 0.5f,  tint = new Color(0.7f, 0.75f, 0.7f) },
         };
 
         static void BuildTerrainLayers()
@@ -127,7 +130,7 @@ namespace DarkRoad.EditorTools
                 if (tl == null) { tl = new TerrainLayer(); AssetDatabase.CreateAsset(tl, path); }
                 tl.diffuseTexture = T(TEX + "/" + d.id + "_diff.jpg");
                 tl.normalMapTexture = T(TEX + "/" + d.id + "_nor_gl.jpg");
-                tl.maskMapTexture = T(TEX + "/" + d.id + "_mask.png");
+                tl.maskMapTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(TEX + "/" + d.id + "_tmask.png") ?? T(TEX + "/" + d.id + "_mask.png");
                 tl.tileSize = new Vector2(d.tile, d.tile);
                 tl.tileOffset = Vector2.zero;
                 tl.normalScale = 1f;
@@ -139,6 +142,87 @@ namespace DarkRoad.EditorTools
                 tl.maskMapRemapMax = new Vector4(1f, 1f, 1f, d.smax);
                 EditorUtility.SetDirty(tl);
             }
+            // remove stale layers beyond the current list (e.g. old TL6_mossy_rock)
+            foreach (var guid in AssetDatabase.FindAssets("t:TerrainLayer", new[] { RES + "/Layers" }))
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                string f = Path.GetFileNameWithoutExtension(p);
+                bool keep = false;
+                for (int i = 0; i < Layers.Length; i++) if (f == "TL" + i + "_" + Layers[i].id) keep = true;
+                if (!keep) AssetDatabase.DeleteAsset(p);
+            }
+        }
+
+        /// Terrain mask maps with HEIGHT in B (from diffuse luminance, contrast-stretched) so HDRP height-blend works:
+        /// R metal=0, G AO (from the Poly Haven mask), B height, A smoothness (from the Poly Haven mask).
+        static void BuildHeightMasks()
+        {
+            foreach (var d in Layers)
+            {
+                string outP = TEX + "/" + d.id + "_tmask.png";
+                if (File.Exists(outP)) continue;
+                string diffP = TEX + "/" + d.id + "_diff.jpg", maskP = TEX + "/" + d.id + "_mask.png";
+                if (!File.Exists(diffP) || !File.Exists(maskP)) continue;
+                var diff = new Texture2D(2, 2); diff.LoadImage(File.ReadAllBytes(diffP));
+                var mask = new Texture2D(2, 2); mask.LoadImage(File.ReadAllBytes(maskP));
+                int w = mask.width, h = mask.height;
+                var mc = mask.GetPixels32();
+                var dc = diff.GetPixels32();
+                int dw = diff.width, dh = diff.height;
+                var lum = new float[w * h];
+                float lo = 1f, hi = 0f;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        var c = dc[(y * dh / h) * dw + (x * dw / w)];
+                        float l = (0.3f * c.r + 0.59f * c.g + 0.11f * c.b) / 255f;
+                        lum[y * w + x] = l; lo = Mathf.Min(lo, l); hi = Mathf.Max(hi, l);
+                    }
+                var oc = new Color32[w * h];
+                for (int i = 0; i < oc.Length; i++)
+                {
+                    float hgt = Mathf.Clamp01((lum[i] - lo) / Mathf.Max(0.05f, hi - lo));
+                    hgt = Mathf.Pow(hgt, 0.8f);
+                    oc[i] = new Color32(0, mc[i].g, (byte)(hgt * 255f), mc[i].a);
+                }
+                var o = new Texture2D(w, h, TextureFormat.RGBA32, false, true);
+                o.SetPixels32(oc); o.Apply();
+                File.WriteAllBytes(outP, o.EncodeToPNG());
+                Object.DestroyImmediate(diff); Object.DestroyImmediate(mask); Object.DestroyImmediate(o);
+                Debug.Log("[TerrainSetup] height mask " + outP);
+            }
+        }
+
+        /// Worn road-paint texture: white with alpha holes (alpha-clipped), tiles 1 x 4 m (u across the line, v along).
+        static void BuildLineWearTexture()
+        {
+            string outP = TEX + "/line_wear.png";
+            if (File.Exists(outP)) return;
+            const int W = 64, H = 512;
+            var px = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = x / (float)W, v = y / (float)H;
+                    float n = Mathf.PerlinNoise(u * 3f + 7.1f, v * 22f + 3.3f) * 0.6f + Mathf.PerlinNoise(u * 14f + 1.7f, v * 90f + 9.2f) * 0.4f;
+                    float edge = Mathf.Abs(u * 2f - 1f);
+                    float a = n - edge * edge * 0.35f;                        // frayed edges
+                    float grime = 0.78f + 0.22f * Mathf.PerlinNoise(u * 9f, v * 40f + 5f);
+                    byte g = (byte)(255f * grime);
+                    px[y * W + x] = new Color32(g, g, g, (byte)(Mathf.Clamp01((a - 0.22f) * 2.2f + 0.5f) * 255f));
+                }
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            t.SetPixels32(px); t.Apply();
+            File.WriteAllBytes(outP, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+        }
+
+        static void BuildLineMaterials()
+        {
+            var wear = T(TEX + "/line_wear.png");
+            var nor = T(TEX + "/asphalt_01_nor_gl.jpg");
+            LitMat("LineWhite", wear, nor, null, new Color(0.72f, 0.72f, 0.68f), 0.55f, 0f, true, false, 0.5f);
+            LitMat("LineYellow", wear, nor, null, new Color(0.78f, 0.52f, 0.1f), 0.55f, 0f, true, false, 0.5f);
         }
 
         static void BuildTerrainMaterial()
@@ -148,13 +232,15 @@ namespace DarkRoad.EditorTools
             string path = RES + "/TerrainLit.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); } else m.shader = sh;
-            if (m.HasProperty("_EnableHeightBlend")) m.SetFloat("_EnableHeightBlend", 0f);
+            if (m.HasProperty("_EnableHeightBlend")) m.SetFloat("_EnableHeightBlend", 1f);
+            if (m.HasProperty("_HeightTransition")) m.SetFloat("_HeightTransition", 0.25f);
             if (m.HasProperty("_EnableInstancedPerPixelNormal")) m.SetFloat("_EnableInstancedPerPixelNormal", 1f);
             HDShaderUtils.ResetMaterialKeywords(m);
             m.EnableKeyword("_TERRAIN_8_LAYERS");
             m.EnableKeyword("_NORMALMAP");
             m.EnableKeyword("_MASKMAP");
             m.EnableKeyword("_TERRAIN_INSTANCED_PERPIXEL_NORMAL");
+            m.EnableKeyword("_TERRAIN_BLEND_HEIGHT");
             EditorUtility.SetDirty(m);
         }
 
@@ -193,7 +279,7 @@ namespace DarkRoad.EditorTools
         static void BuildSurfaceMaterials()
         {
             // Road: asphalt_01, wet (raised smoothness) + puddle / edge-dirt detail map along the road (UV0.v = s / 8.4 m).
-            var road = TexMat("RoadAsphalt", "asphalt_01", new Color(0.62f, 0.62f, 0.64f), 0.25f, 0.72f);
+            var road = TexMat("RoadAsphalt", "asphalt_01", new Color(0.5f, 0.5f, 0.52f), 0.42f, 0.84f);
             road.SetTextureScale("_BaseColorMap", new Vector2(2f, 2f));
             var det = T(TEX + "/road_wear_detail.png");
             if (det != null)
@@ -225,14 +311,13 @@ namespace DarkRoad.EditorTools
             var go = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
             var list = new List<Part>();
             if (go == null) { Debug.LogWarning("[TerrainSetup] missing model " + fbxPath); return list; }
-            Matrix4x4 rootInv = go.transform.worldToLocalMatrix;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.sharedMesh == null) continue;
-                list.Add(new Part { mesh = mf.sharedMesh, m = rootInv * mf.transform.localToWorldMatrix, name = mf.name });
+                list.Add(new Part { mesh = mf.sharedMesh, m = mf.transform.localToWorldMatrix, name = mf.name });
             }
             foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                if (smr.sharedMesh != null) list.Add(new Part { mesh = smr.sharedMesh, m = rootInv * smr.transform.localToWorldMatrix, name = smr.name });
+                if (smr.sharedMesh != null) list.Add(new Part { mesh = smr.sharedMesh, m = smr.transform.localToWorldMatrix, name = smr.name });
             var sb = new System.Text.StringBuilder("[TerrainSetup] model " + Path.GetFileName(fbxPath) + ":");
             foreach (var p in list)
             {
@@ -442,6 +527,8 @@ namespace DarkRoad.EditorTools
             var mat = LitMat("Rock_" + id, T(dir + id + "_diff_1k.jpg"), T(dir + id + "_nor_gl_1k.exr"), null, tint, 0.22f, 0f);
             var parts = ModelParts(ART + "/" + id + "/" + id + ".fbx");
             if (parts.Count == 0) return;
+            // models shipped with LOD0..3 parts: use LOD1 (half the tris) as the base; Unity mesh LODs go further down
+            if (parts.Any(p => p.name.Contains("LOD1"))) parts = parts.Where(p => p.name.Contains("LOD1")).ToList();
             var islands = new List<Geo>();
             foreach (var p in parts) islands.AddRange(Islands(Combine(new[] { p })));
             islands = islands.OrderByDescending(g => g.t.Count).ToList();

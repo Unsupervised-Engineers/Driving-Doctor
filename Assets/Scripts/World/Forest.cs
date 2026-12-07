@@ -5,6 +5,8 @@
 //    are generated at runtime and plain Mats are used.
 //  - drawn with GPU instancing (Graphics.RenderMeshInstanced) per 96 m cell, per-tree LOD by distance to the active view
 //    camera (ForestRenderer). Unity culls each cell batch per camera (main + mirrors + shadow views).
+//  - undergrowth: fir saplings + low spreading seedlings (Sapling/Bush variants) clustered around trunks and along the
+//    road edge, short cull distance, no LOD2.
 //  - forest-floor debris (Poly Haven stumps, fallen dead trunks, dry branches, pine roots) as LODGroup prefabs.
 //  - trunk CapsuleColliders only near the road (as before).
 // Public contract kept: Forest.Build(Transform root), Forest.TreePositions, Forest.TreeCount.
@@ -21,6 +23,7 @@ namespace DarkRoad
         public static int TreeCount;
         public static readonly List<Vector3> TreePositions = new List<Vector3>();
         public static int DebrisCount;
+        public static int UndergrowthCount;
 
         public static void Build(Transform root)
         {
@@ -41,6 +44,23 @@ namespace DarkRoad
             var cellMaxY = new Dictionary<int, float>();
             var treeScale = new List<float>();
             var treeVar = new List<int>();
+
+            void AddToCell(int v, Vector3 basePos, Matrix4x4 m, float sc)
+            {
+                int ci = Mathf.Clamp((int)((basePos.x + ext) / CellSize), 0, cells - 1);
+                int cj = Mathf.Clamp((int)((basePos.z + ext) / CellSize), 0, cells - 1);
+                int key = cj * cells + ci;
+                float y = basePos.y;
+                if (!cellPos.TryGetValue(key, out var pl))
+                {
+                    pl = new List<Vector3>[nv]; var ml = new List<Matrix4x4>[nv];
+                    for (int k = 0; k < nv; k++) { pl[k] = new List<Vector3>(); ml[k] = new List<Matrix4x4>(); }
+                    cellPos[key] = pl; cellMtx[key] = ml; cellMinY[key] = y; cellMaxY[key] = y;
+                }
+                pl[v].Add(basePos); cellMtx[key][v].Add(m);
+                cellMinY[key] = Mathf.Min(cellMinY[key], y);
+                cellMaxY[key] = Mathf.Max(cellMaxY[key], y + ConiferGen.Variants[v].height * sc);
+            }
 
             for (float gz = -ext; gz <= ext; gz += Spacing)
                 for (float gx = -ext; gx <= ext; gx += Spacing)
@@ -66,18 +86,7 @@ namespace DarkRoad
                     Vector3 basePos = new Vector3(x, y, z);
                     var m = Matrix4x4.TRS(basePos, rot, new Vector3(sxz, sc, sxz));
 
-                    int ci = Mathf.Clamp((int)((x + ext) / CellSize), 0, cells - 1);
-                    int cj = Mathf.Clamp((int)((z + ext) / CellSize), 0, cells - 1);
-                    int key = cj * cells + ci;
-                    if (!cellPos.TryGetValue(key, out var pl))
-                    {
-                        pl = new List<Vector3>[nv]; var ml = new List<Matrix4x4>[nv];
-                        for (int k = 0; k < nv; k++) { pl[k] = new List<Vector3>(); ml[k] = new List<Matrix4x4>(); }
-                        cellPos[key] = pl; cellMtx[key] = ml; cellMinY[key] = y; cellMaxY[key] = y;
-                    }
-                    pl[v].Add(basePos); cellMtx[key][v].Add(m);
-                    cellMinY[key] = Mathf.Min(cellMinY[key], y);
-                    cellMaxY[key] = Mathf.Max(cellMaxY[key], y + ConiferGen.Variants[v].height * sc);
+                    AddToCell(v, basePos, m, sc);
 
                     TreePositions.Add(basePos); TreeCount++;
                     treeScale.Add(sc); treeVar.Add(v);
@@ -93,6 +102,61 @@ namespace DarkRoad
                         c.isStatic = true;
                     }
                 }
+
+            // ---- undergrowth: saplings / seedlings around trunks (regeneration under gaps) + a dense road-edge fringe ----
+            UndergrowthCount = 0;
+            var urng = new System.Random(4848);
+            float U() => (float)urng.NextDouble();
+            bool UgOk(float x, float z)
+            {
+                if (Mathf.Abs(x) > ext || Mathf.Abs(z) > ext) return false;
+                if (x * x + z * z < (WorldLayout.LabClearingRadius + 1f) * (WorldLayout.LabClearingRadius + 1f)) return false;
+                if (WorldBuilder.RoadDistance(x, z) < hw + 4.2f) return false;
+                return !WorldBuilder.InPad(x, z, 2f);
+            }
+            void Plant(float x, float z, bool bush, float sMul)
+            {
+                int v = bush ? ConiferGen.Bush : ConiferGen.Sapling;
+                float y = WorldBuilder.GroundHeight(x, z);
+                float sc = Mathf.Lerp(0.6f, 1.25f, U()) * sMul;
+                var rot = Quaternion.Euler((U() - 0.5f) * 8f, U() * 360f, (U() - 0.5f) * 8f);
+                var bp = new Vector3(x, y - 0.05f, z);
+                AddToCell(v, bp, Matrix4x4.TRS(bp, rot, new Vector3(sc, sc, sc)), sc);
+                UndergrowthCount++;
+            }
+            int treeN = TreePositions.Count;
+            for (int i = 0; i < treeN; i++)
+            {
+                var p = TreePositions[i];
+                float rd = WorldBuilder.RoadDistance(p.x, p.z);
+                float chance = rd < 45f ? 0.75f : rd < 120f ? 0.45f : 0.25f;
+                int n = 0;
+                while (U() < chance && n < 3) { n++; chance *= 0.6f; }
+                for (int k = 0; k < n; k++)
+                {
+                    float a = U() * 6.2832f, d = Mathf.Lerp(1.6f, 4.2f, U());
+                    float x = p.x + Mathf.Cos(a) * d, z = p.z + Mathf.Sin(a) * d;
+                    if (!UgOk(x, z)) continue;
+                    Plant(x, z, U() < 0.45f, 1f);
+                }
+            }
+            {   // road-edge fringe: a broken line of young firs / seedlings between the shoulder and the first trunks
+                var road = GameRefs.Road;
+                if (road != null)
+                    for (float sPos = 0f; sPos < road.Length; sPos += 2.2f + U() * 2.5f)
+                    {
+                        Vector3 c = road.GetPoint(sPos), rgt = road.GetRight(sPos);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            if (U() < 0.35f) continue;
+                            float off = hw + Mathf.Lerp(4.6f, 8.5f, U());
+                            float x = c.x + rgt.x * off * side, z = c.z + rgt.z * off * side;
+                            if (!UgOk(x, z)) continue;
+                            if (Mathf.PerlinNoise(x * 0.05f + 1.7f, z * 0.05f + 9.1f) < 0.32f) continue;   // gaps
+                            Plant(x, z, U() < 0.5f, 0.9f);
+                        }
+                    }
+            }
 
             // ---- renderer ----
             var fr = parent.gameObject.AddComponent<ForestRenderer>();
@@ -131,7 +195,7 @@ namespace DarkRoad
             var dParent = new GameObject("ForestDebris").transform; dParent.SetParent(parent, false);
             ScatterDebris(dParent, ext, treeScale, treeVar);
 
-            Debug.Log("[DarkRoad] Forest: " + TreeCount + " trees in " + cellList.Count + " cells, " + DebrisCount + " debris" +
+            Debug.Log("[DarkRoad] Forest: " + TreeCount + " trees + " + UndergrowthCount + " undergrowth in " + cellList.Count + " cells, " + DebrisCount + " debris" +
                       (Resources.Load<Mesh>("Trees/Meshes/" + ConiferGen.MeshName(0, 0)) ? " (baked meshes)" : " (runtime meshes)"));
         }
 
@@ -302,7 +366,7 @@ namespace DarkRoad
     {
         public struct Variant
         {
-            public string name; public float height, crownBase, radius, trunkR, step, droop, weight; public int cards, seed; public bool dead;
+            public string name; public float height, crownBase, radius, trunkR, step, droop, weight; public int cards, seed; public bool dead, small;
         }
 
         public const int LodCount = 3;
@@ -314,7 +378,11 @@ namespace DarkRoad
             new Variant { name = "Young",        height = 6.5f, crownBase = 0.04f, radius = 1.6f, trunkR = 0.09f, step = 0.36f, cards = 4, droop = 0.28f, seed = 41, weight = 0.13f },
             new Variant { name = "SpruceSparse", height = 19f, crownBase = 0.48f, radius = 2.5f, trunkR = 0.25f, step = 0.70f, cards = 4, droop = 0.50f, seed = 53, weight = 0.08f },
             new Variant { name = "Snag",         height = 13f, crownBase = 0.30f, radius = 1.8f, trunkR = 0.24f, step = 0.60f, cards = 0, droop = 0.50f, seed = 67, weight = 0.05f, dead = true },
+            // undergrowth (never picked by Forest.PickVariant; planted by the undergrowth pass, culled early, no LOD2)
+            new Variant { name = "Sapling",      height = 2.8f, crownBase = 0.06f, radius = 0.95f, trunkR = 0.045f, step = 0.26f, cards = 4, droop = 0.22f, seed = 71, weight = 0f, small = true },
+            new Variant { name = "Bush",         height = 1.3f, crownBase = 0.0f, radius = 0.95f, trunkR = 0.03f, step = 0.18f, cards = 5, droop = 0.16f, seed = 83, weight = 0f, small = true },
         };
+        public const int Sapling = 6, Bush = 7;
 
         public static string MeshName(int v, int lod) => "Conifer_" + Variants[v].name + "_LOD" + lod;
 
@@ -383,7 +451,7 @@ namespace DarkRoad
                 }
 
             // ---- branch cards ----
-            float leaderH = Mathf.Clamp(H * 0.15f, 1.1f, 3.2f);
+            float leaderH = Mathf.Clamp(H * 0.15f, Mathf.Min(1.1f, H * 0.3f), 3.2f);
             if (lod < 2)
             {
                 float step = t.step * (lod == 0 ? 1f : 2.1f);
@@ -612,7 +680,7 @@ namespace DarkRoad
     /// Draws the forest with GPU instancing; per-tree LOD from the active view camera; one batch per (cell, variant, LOD, submesh).
     public class ForestRenderer : MonoBehaviour
     {
-        public static float Lod0Dist = 42f, Lod1Dist = 100f, CullDist = 215f;
+        public static float Lod0Dist = 52f, Lod1Dist = 115f, CullDist = 215f, SmallCullDist = 80f;   // LOD swaps sit deep in the fog
         public static bool ShadowsLod1 = true;
 
         public class Cell
@@ -629,6 +697,7 @@ namespace DarkRoad
 
         Mesh[,] meshes;
         RenderParams[,,] rps;
+        float[] cullV;
         List<Cell> cells;
         Vector3 lastCam = new Vector3(1e9f, 0f, 0f);
         int stamp;
@@ -638,16 +707,23 @@ namespace DarkRoad
             meshes = m; cells = c;
             int nv = m.GetLength(0), nl = m.GetLength(1);
             rps = new RenderParams[nv, nl, 2];
+            cullV = new float[nv];
+            for (int v = 0; v < nv; v++)
+            {
+                float cd = v < ConiferGen.Variants.Length && ConiferGen.Variants[v].small ? SmallCullDist : CullDist;
+                cullV[v] = cd * cd;
+            }
             for (int v = 0; v < nv; v++)
                 for (int l = 0; l < nl; l++)
                     for (int s = 0; s < 2; s++)
                     {
                         var rp = new RenderParams(mats[v, s]);
-                        rp.shadowCastingMode = (l == 0 || (l == 1 && ShadowsLod1)) ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                        bool small = v < ConiferGen.Variants.Length && ConiferGen.Variants[v].small;
+                        rp.shadowCastingMode = (l == 0 || (l == 1 && ShadowsLod1 && !small)) ? ShadowCastingMode.On : ShadowCastingMode.Off;
                         rp.receiveShadows = true;
                         rp.layer = gameObject.layer;
                         rp.motionVectorMode = MotionVectorGenerationMode.Camera;
-                        rp.lightProbeUsage = LightProbeUsage.Off;
+                        rp.lightProbeUsage = LightProbeUsage.BlendProbes;   // Off would drop the sky ambient (SH) in HDRP
                         rps[v, l, s] = rp;
                     }
         }
@@ -683,10 +759,12 @@ namespace DarkRoad
                     {
                         for (int l = 0; l < nl; l++) c.cnt[v, l] = 0;
                         var P = c.pos[v]; var M = c.mtx[v];
+                        float cv = cullV[v];
                         for (int i = 0; i < P.Length; i++)
                         {
                             float ex = P[i].x - lastCam.x, ez = P[i].z - lastCam.z, d2 = ex * ex + ez * ez;
-                            int l = d2 < c0 ? 0 : d2 < c1 ? 1 : d2 < cc ? 2 : -1;
+                            if (d2 >= cv) continue;
+                            int l = d2 < c0 ? 0 : d2 < c1 ? 1 : 2;
                             if (l < 0) continue;
                             c.buf[v, l][c.cnt[v, l]++] = M[i];
                         }

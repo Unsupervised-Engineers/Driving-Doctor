@@ -65,3 +65,23 @@ Lead owns everything else (`Core/`, `Editor/SetupAll.cs`, `tools/`, `Assets/Art/
 ## Done = 
 `tools/unity.sh compile` clean for your files, your Setup runs, at least one `build` + `shot` reviewed by you, then
 write `HANDOFF/NOTES_<Area>_Realism.md` (assets used + licenses (CC0 Poly Haven), files, how to tune, known gaps).
+
+---
+# Phase 2b (2026-12-07 18:58 IST) — user raised the bar: "as realistic and close to GTA 5 graphics as possible", 3-hour budget (until ~21:58 IST)
+
+Quality bar (everyone): GTA V night look = wet asphalt with SSR reflections of lamps/headlights, many practical light sources
+with bloom + SRP lens flares, volumetric fog + light shafts from headlights/lamps, dense detailed PBR everywhere (no flat
+untextured primitives visible), believable scale and wear (dirt, rust, decals), stable 60 fps on the RTX 4050 laptop
+(DLSS / dynamic resolution allowed; owned by LOOK).
+
+## New agents and ownership changes
+| Agent | Owns |
+|---|---|
+| VEHICLE (new) | `Assets/Scripts/Car/CarBuild.cs`, `Assets/Scripts/Car/Mirrors.cs` (MOVED from LOOK), `Assets/Art/Vehicle/`, `Assets/Editor/Vehicle/`, `Assets/Resources/Vehicle/`. Car interior (dash, gauges, wheel, seats, pillars, glass) + exterior + headlight/taillight lights. Sole user of the Blender MCP. |
+| CREATURE (new) | `Assets/Scripts/Ghost/` (visuals; keep gameplay/APIs), `Assets/Scripts/OnFoot/BlindGhost.cs` (visuals only), new `Assets/Scripts/Creature/`, `Assets/Art/Creature/`, `Assets/Editor/Creature/`, `Assets/Resources/Creature/`. Replace the red-block ghost with a realistic horror creature. |
+| ROADSIDE (new) | `Assets/Scripts/World/Roadside*.cs`, `Assets/Art/Roadside/`, `Assets/Editor/Roadside/`, `Assets/Resources/Roadside/`. Guardrails, reflector posts, signs, utility poles + wires, abandoned cars, HDRP decals (puddles, tyre marks, cracks, leaves). Entry: `Roadside.Build(Transform root, RoadPath road)`, called by WorldBuilder (TERRAIN adds the call after BuildLamps). |
+| LOOK | unchanged minus CarBuild.cs/Mirrors.cs. |
+
+## Unity lock etiquette (8 agents now)
+`tools/unity.sh area <Area>` also compiles (errors show) — skip separate `compile` runs when you can. At most ~2 `build`s per
+agent per hour. Lead does the final `setup` + `build` + review at ~21:15 IST.
