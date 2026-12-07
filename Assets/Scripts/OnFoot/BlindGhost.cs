@@ -1,4 +1,4 @@
-// OWNER: OnFoot agent
+// OWNER: OnFoot agent (visuals: Creature agent — the blind creature replaces the block; colliders/behaviour unchanged)
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
@@ -31,6 +31,7 @@ namespace DarkRoad
         float catchCooldown;
         readonly RaycastHit[] hits = new RaycastHit[8];
         Collider[] myCols;
+        CreatureRig creature;
 
         public static BlindGhost Spawn(Vector3 pos)
         {
@@ -77,6 +78,15 @@ namespace DarkRoad
             lg.AddComponent<HDAdditionalLightData>();
             l.color = new Color(1f, 0.1f, 0.05f); l.range = 7f; l.intensity = 600f; l.shadows = LightShadows.None;
             g.glow = l;
+
+            // realistic blind creature visual (eyeless, blindfolded); block renderers hidden, colliders kept
+            g.creature = CreatureRig.Create(go.transform, true);
+            if (g.creature != null)
+            {
+                b.GetComponent<MeshRenderer>().enabled = false;
+                c.GetComponent<MeshRenderer>().enabled = false;
+                g.creature.ListenToNoise = true;
+            }
 
             g.myCols = go.GetComponentsInChildren<Collider>(true);
             g.hum = SFX.Loop("ghost_hum", go.transform, 0.8f);
@@ -141,6 +151,7 @@ namespace DarkRoad
         public void OnShot(RaycastHit hit, int damage)
         {
             Current = State.Stunned; stateTimer = StunTime;
+            if (creature != null) creature.Hit();
             SFX.Play("ghost_shriek", transform.position, 1f);
             twitchTimer = 0f;
         }
@@ -151,7 +162,7 @@ namespace DarkRoad
             float dt = Time.deltaTime;
             UpdateAudio();
             Twitch(dt);
-            if (!PhaseActive()) return;
+            if (!PhaseActive()) { AnimateCreature(dt); return; }
 
             catchCooldown -= dt;
             var pl = GameRefs.Player;
@@ -200,6 +211,24 @@ namespace DarkRoad
                     GameManager.I.PlayerCaught();
                 }
             }
+            AnimateCreature(dt);
+        }
+
+        void AnimateCreature(float dt)
+        {
+            if (creature == null) return;
+            var lab = GameRefs.Lab;
+            creature.FlatGround = lab != null && lab.Contains(transform.position);
+            creature.Rear = Current == State.Investigate && lingerTimer > 0f ? 0.4f : 0f;
+            creature.JawOpen = Current == State.Charge ? 0.7f : Current == State.Stunned ? 1f : 0.12f;
+            creature.Agitation = Current == State.Charge ? 3f : Current == State.Stunned ? 4f : Current == State.Investigate ? 1.6f : 1f;
+            creature.StaggerTilt = Current == State.Stunned ? 0.5f : 0f;
+            var pl = GameRefs.Player;
+            creature.HasLook = Current == State.Charge && pl != null;
+            if (creature.HasLook) creature.LookTarget = pl.transform.position + Vector3.up * 0.5f;
+            creature.HasReach = false;
+            creature.Animate(dt);
+            if (glow != null) glow.transform.position = creature.ImplantWorld + transform.forward * 0.5f;
         }
 
         void PickWanderTarget()

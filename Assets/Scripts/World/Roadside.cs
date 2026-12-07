@@ -828,7 +828,7 @@ namespace DarkRoad
     {
         public Light lightSrc; public Renderer lens; public float period = 1.05f;
         float phase; bool state = true;
-        void Start() { phase = Random.value * period; }
+        void Start() { phase = UnityEngine.Random.value * period; }
         void Update()
         {
             bool on = Mathf.Repeat(Time.time + phase, period) < period * 0.42f;

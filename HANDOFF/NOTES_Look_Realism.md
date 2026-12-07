@@ -1,6 +1,6 @@
 # NOTES — LOOK realism pass (phase 2 / 2b)
 
-Status: IN PROGRESS. The API below is final, so you can code against it now.
+Status: DONE (2026-12-07 ~19:35 IST). Compile clean, `setup` ok (all `[Setup] ... ok`), `build` succeeded, shots reviewed.
 
 ## API for other agents (`Assets/Scripts/Presentation/LookKit.cs`, namespace `DarkRoad`)
 ```csharp
@@ -39,3 +39,50 @@ Vehicle/props: CarPaint (metallic + clear coat), Chrome, BrushedMetal, BlackPlas
 WindshieldDirt (transparent grime/rain-spot overlay quad, put it 1–2 cm inside the windshield), LensClear.
 Emissive: GhostBody, GhostCore, HeadlightBulb (40), TaillightLens (6), SodiumBulb (60), FluorescentTube (25).
 `Mats.Get("WindshieldDirt")` returns null if the asset is missing (an opaque fallback would blind the driver) — null-check it.
+
+## Files (LOOK)
+- `Assets/Editor/ProjectSetup.cs` — rewritten; `Run()` (still called last by SetupAll, exits in batchmode) and `BuildWindows()` unchanged in behaviour.
+- `Assets/Scripts/Presentation/LookKit.cs` — NEW (API above + `LookFlareSync`, `LookRuntime` watcher).
+- `Assets/Scripts/Presentation/Mats.cs` — fallbacks for the new material names (public API unchanged).
+- `Assets/Resources/Materials/*.mat` (regenerated), `Assets/Resources/Materials/Look_HeadlightCookie.png` (generated low-beam cookie),
+  `Assets/Resources/NightVolumeProfile.asset`, `Assets/Settings/DarkRoadHDRP.asset`.
+- NOT touched: CarBuild.cs / Mirrors.cs (now VEHICLE's). HUD / SFX / CutsceneDirector APIs unchanged.
+
+## HDRP asset (`Assets/Settings/DarkRoadHDRP.asset`)
+Volumetrics, SSAO, SSR (opaque), contact shadows (all tiers), decals, motion vectors, data-driven lens flares ON; SSGI, ray tracing,
+clouds, water, shadow mask OFF. R11G11B10 colour buffer. Cookie atlas 2048, 128 punctual lights, 512 decals on screen.
+Shadows: punctual atlas 4096, dir/punctual max 2048. Dynamic resolution ON: forced 77 % with upscaler priority DLSS → STP
+(TAAU fallback), mip bias. **DLSS only activates if the lead adds `"com.unity.modules.nvidia": "1.0.0"` to Packages/manifest.json**
+(not my file); without it STP is used. Cameras opt in via `LookKit.ConfigureMainCamera` (auto for every screen camera).
+Anisotropic filtering forced, vSync 0 on all quality levels.
+
+## Night volume (`Resources/NightVolumeProfile`)
+- Sky: HDRI `NightSky` (kloppenheim_02 pure sky = real moonlit night capture, CC0 Poly Haven), exposure -2.6, dynamic ambient.
+  LookRuntime rotates it so its moon (cubemap azimuth 125.6°) sits over the moon light (WorldBuilder Euler(38,-140) → rotation 85.6).
+  The HDRI moon is at 17° elevation and the light is at 38°; lower the light (TERRAIN) if you want them to match exactly.
+- Fog: volumetric, mean free path 55 m, albedo (0.62,0.68,0.78), anisotropy 0.62 (beams glow toward the viewer), depth extent 140 m,
+  constant colour (0.012,0.016,0.026), max height 90.
+- Exposure: Automatic Histogram, EV100 limits -1.6..0.3 (centre weighted, 45–92 %), adaptation 1.6 / 0.9 → "eye adaptation".
+  Darker: raise limitMin toward -1. Brighter: lower it.
+- Grade: ACES; contrast 14, saturation -8, white balance -6 (cool); split toning teal shadows / orange highlights (balance -12);
+  SMH slight blue shadows / warm highlights. Bloom 0.3 (threshold 0.9, scatter 0.72, anamorphic, lens dirt `Art/Look/Tex/lens_dirt.png` ×2.5).
+  Vignette 0.3, film grain Medium3 0.22, CA 0.06, motion blur 0.25 (low quality).
+- SSAO 0.9 r1.2, SSR min smoothness 0.55 (fade 0.65) + reflect sky, contact shadows length 0.2 up to 40 m, shadow distance 150 m / 3 cascades.
+
+## Review (shots in `Builds/AutoShots/`)
+- `look_interior0.png` / `look_interior2.png` (driver POV with mirrors, via `DarkRoad.exe -skipintro -autoshot`),
+  `look_driver.png` (behind the car on the road: wet asphalt SSR of the tail lights), `look_road_high.png` (overview), `look_moon.png` (stars and fog, but the moon disc does NOT show at yaw 40 / pitch -14 in this shot,
+  although it shows in the first driver autoshot. Check whether the dense fog hides it. If so, raise fog `maximumHeight` or lower `maxFogDistance`).
+- FPS in shot runs: 114–120 (capped at 120) with 4 cameras while no other Unity was running; 56–74 while another agent's Unity
+  batch job was running at the same time.
+
+## Known gaps / tuning
+- The overall image leans blue; reduce `SplitToning.shadows` / `WhiteBalance.temperature` for a more neutral GTA-style night.
+- Headlight cookie: hot spot just under a sharp cut-off (right-side kick-up). VEHICLE's own light setup decides range and intensity.
+  CarController overwrites headlight intensity every frame, so LookKit never changes it.
+- Lens flares are auto-added only to lights named "*Lamp*". Others must call `LookKit.AddFlare` / `SetupPractical`.
+- Mirror cameras: the LookRuntime watcher applies `ConfigureCheapCamera` (no volumetrics/shadows etc.) unless VEHICLE sets
+  `customRenderingSettings` first. HDRP Unlit mirror quads are not exposure-scaled, so `Mirrors.brightness` still applies.
+- CONTINUE_HERE.md (lead) was not updated by me.
+- Assets: Poly Haven CC0 (textures in `Art/Look/Tex`, HDRI kloppenheim_02_puresky). Gauges, lens dirt, windshield and tire maps
+  and the cookie are procedurally generated (no license needed).

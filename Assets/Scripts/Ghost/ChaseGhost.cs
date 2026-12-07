@@ -1,4 +1,6 @@
-// OWNER: Ghost agent. The red-block chase ghost that hunts the car during the DRIVING phase.
+// OWNER: Ghost agent (visuals: Creature agent). The chase ghost that hunts the car during the DRIVING phase.
+// Visual = procedural creature (Assets/Scripts/Creature, CreatureRig); the original block/core colliders stay as hitboxes
+// (renderers hidden); the core hitbox follows the creature's glowing chest implant. Falls back to the red block.
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
 
@@ -39,6 +41,7 @@ namespace DarkRoad
         Material coreMat; Color coreBaseEm;
         Light glow; const float GlowBase = 400f;
         AudioSource hum;
+        CreatureRig creature; Vector3 creatureLastPos; Vector3 creatureVel; bool creaturePosInit;
 
         float ghostS, ghostLat;
         float stateT, stateDur, windowDur;
@@ -111,6 +114,16 @@ namespace DarkRoad
 
             hum = SFX.Loop("ghost_hum", transform, 0.5f);
             pos = transform.position;
+
+            // realistic creature visual (falls back to the block if anything is missing)
+            creature = CreatureRig.Create(transform, false);
+            if (creature != null)
+            {
+                creature.SetMaterial(CreatureMeshBuilder.SubImplant, coreMat);
+                var cr = c.GetComponent<Renderer>(); if (cr) cr.enabled = false;
+                bodyR.enabled = false;
+                creature.gameObject.SetActive(false);
+            }
         }
 
         /// For the intro cutscene (set CutsceneMode = true first so the AI doesn't fight you).
@@ -127,6 +140,7 @@ namespace DarkRoad
             bool driving = gm != null && gm.Phase == GamePhase.Driving;
             bool show = CutsceneMode || driving;
             if (visual.gameObject.activeSelf != show) visual.gameObject.SetActive(show);
+            if (creature && creature.gameObject.activeSelf != show) { creature.gameObject.SetActive(show); creaturePosInit = false; }
             if (hum) hum.volume = show ? (IsThreatening ? 0.9f : 0.5f) : 0f;
 
             float dt = Time.deltaTime;
@@ -369,6 +383,7 @@ namespace DarkRoad
             if (!wasAI) return;
             bool isCore = hit.collider != null && hit.collider.name.Contains("Core");
             hitFlash = 1f; twitch = 1f;
+            if (creature) creature.Hit();
             if (!IsThreatening)
             {
                 if (Current == State.Stalk) ghostS -= 3f * damage; // flinch back
@@ -414,7 +429,49 @@ namespace DarkRoad
             if (glow) glow.intensity = GlowBase * (0.3f + pulse * 1.5f);
 
             // flicker in the mirrors while stalking
-            if (bodyR) bodyR.enabled = !(wasAI && Current == State.Stalk && Mathf.PerlinNoise(t * 2.3f, 9f) > 0.74f);
+            bool flickerOff = wasAI && Current == State.Stalk && Mathf.PerlinNoise(t * 2.3f, 9f) > 0.74f;
+            if (creature != null)
+            {
+                if (bodyR) bodyR.enabled = false;
+                creature.SetVisible(!flickerOff);
+                DriveCreature(dt, threat);
+            }
+            else if (bodyR) bodyR.enabled = !flickerOff;
+        }
+
+        void DriveCreature(float dt, bool threat)
+        {
+            Vector3 rp = transform.position;
+            Vector3 ground = new Vector3(rp.x, CreatureRig.GroundAt(rp.x, rp.z), rp.z);
+            if (!creaturePosInit) { creatureLastPos = ground; creatureVel = Vector3.zero; creaturePosInit = true; }
+            Vector3 v = (ground - creatureLastPos) / Mathf.Max(dt, 1e-4f); v.y = 0f;
+            if (v.magnitude > 70f) v = creatureVel;
+            creatureVel = Vector3.Lerp(creatureVel, v, 1f - Mathf.Exp(-5f * dt));
+            creatureLastPos = ground;
+            bool latchy = wasAI && (Current == State.Lunge || Current == State.Latched);
+            // face the car when attacking / cutscene, otherwise run in the direction of travel
+            Vector3 face = transform.forward; face.y = 0f;
+            if (!threat && !CutsceneMode && creatureVel.magnitude > 3f) face = creatureVel;
+            if (face.sqrMagnitude < 1e-4f) face = Vector3.forward;
+            Quaternion want = Quaternion.LookRotation(face.normalized);
+            Quaternion cur = creature.transform.rotation;
+            creature.transform.SetPositionAndRotation(ground, Quaternion.Slerp(cur, want, 1f - Mathf.Exp(-8f * dt)));
+
+            creature.Rear = latchy ? 1f : (wasAI && Current == State.Telegraph) ? 0.25f : CutsceneMode ? 0.15f : 0f;
+            creature.JawOpen = latchy ? 0.75f + 0.25f * Mathf.Sin(Time.time * 11f) : threat ? 0.45f : 0.08f;
+            creature.Agitation = 1f + twitch * 2.5f + (threat ? 1.5f : 0f) + (wasAI && Current == State.Staggered ? 2f : 0f);
+            creature.StaggerTilt = staggerTilt;
+            Transform carT = GameRefs.Car ? GameRefs.Car.transform : null;
+            creature.HasLook = carT != null;
+            if (carT) creature.LookTarget = carT.position + Vector3.up * 1.2f;
+            creature.HasReach = latchy && carT != null;
+            if (creature.HasReach) creature.ReachTarget = carT.position + Vector3.up * 1.1f;
+            creature.Animate(dt);
+
+            // the weak spot (core hitbox) and its red glow follow the chest implant
+            Vector3 imp = creature.ImplantWorld;
+            core.position = imp + creature.transform.forward * 0.03f;
+            if (glow) glow.transform.position = imp + creature.transform.forward * 0.5f;
         }
 
         // ------------------------------------------------------------------ helpers
