@@ -237,7 +237,7 @@ namespace DarkRoad
                 {
                     prototype = p, usePrototypeMesh = true, useInstancing = true, renderMode = DetailRenderMode.VertexLit,
                     minWidth = minW, maxWidth = maxW, minHeight = minH, maxHeight = maxH,
-                    noiseSpread = 0.25f, healthyColor = Color.white, dryColor = new Color(0.85f, 0.8f, 0.65f),
+                    noiseSpread = 0.6f, healthyColor = Color.white, dryColor = new Color(0.85f, 0.8f, 0.65f),
                     alignToGround = align, positionJitter = 1f, density = 1f, useDensityScaling = true,
                 };
                 if (!dp.Validate(out string err)) { Debug.LogWarning("[Terrain] detail " + p.name + " invalid: " + err); return; }
@@ -246,7 +246,7 @@ namespace DarkRoad
             foreach (var p in all)
             {
                 string n = p.name;
-                if (n.StartsWith("grass")) { Add(p, 0, 0.8f, 1.4f, 0.6f, 1.1f, 0.6f); Add(p, 1, 1.1f, 1.7f, 1.2f, 1.9f, 0.4f); }
+                if (n.StartsWith("grass")) { Add(p, 0, 0.55f, 1.05f, 0.45f, 1.05f, 0.6f); Add(p, 1, 0.75f, 1.25f, 1.0f, 1.7f, 0.4f); }
                 else if (n.StartsWith("fern")) Add(p, 2, 0.75f, 1.3f, 0.75f, 1.35f, 0.7f);
                 else if (n.StartsWith("shrub_sorrel")) Add(p, 4, 0.8f, 1.5f, 0.8f, 1.5f, 0.8f);
                 else if (n.StartsWith("shrub")) Add(p, 3, 0.8f, 1.4f, 0.7f, 1.4f, 0.2f);
@@ -286,7 +286,8 @@ namespace DarkRoad
 
                     // grass: thick on the verge, patches in forest gaps, ring around the lab clearing
                     float verge = 1f - S(HW + 7f, HW + 13f, rd);
-                    float g = verge * (1.6f + 1.4f * pg) + S(0.52f, 0.72f, pg) * 1.3f;
+                    float pv = Mathf.PerlinNoise(x * 0.16f + 3.7f, z * 0.16f + 12.9f);           // clumps
+                    float g = verge * (0.3f + 2.7f * S(0.28f, 0.72f, pv)) * (1f - 0.5f * S(HW + 3f, HW + 10f, rd)) + S(0.52f, 0.72f, pg) * 1.3f * pv;
                     if (r < labR + 12f) g += 1.2f * S(labSq, labSq + 8f, Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)));
                     g *= slopeK;
                     int count = (int)(g + Rand(i, j, 1));

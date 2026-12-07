@@ -1,11 +1,13 @@
 // OWNER: Lab agent
+// Core of the lab: maze generation, public gameplay API, A*. Visuals live in the partial files
+// LabShell.cs (walls/floor/ceiling/entrance/lights) and LabDressing.cs (interior props + exterior compound).
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace DarkRoad
 {
     /// Lab building (44x44 m at origin) with an 11x11 maze of 4 m cells, entry hall (row 0) and Containment Room (north).
-    public class LabMaze : MonoBehaviour
+    public partial class LabMaze : MonoBehaviour
     {
         public const int N = 11;
         public const float Cell = 4f;
@@ -28,8 +30,11 @@ namespace DarkRoad
         // vWall[i, j]: wall on the west edge of cell (i, j); i in 0..N (i==N is the east boundary).
         bool[,] hWall = new bool[N, N + 1];
         bool[,] vWall = new bool[N + 1, N];
+        // copy of the rendered walls (before the pathfinding-only chamber walls are added)
+        bool[,] gH, gV;
 
         readonly List<Light> alarmLights = new List<Light>();
+        readonly List<Renderer> alarmBulbs = new List<Renderer>();
         readonly List<FlickerLight> fluorescents = new List<FlickerLight>();
         Transform root;
         AudioSource alarmLoop;
@@ -47,7 +52,15 @@ namespace DarkRoad
             GameRefs.Lab = lab;
             var task = go.AddComponent<LabTask>();
             task.Setup(lab);
+            lab.Safe("interior dressing", lab.DressInterior);
+            lab.Safe("exterior compound", lab.BuildExterior);
             return lab;
+        }
+
+        void Safe(string what, System.Action a)
+        {
+            try { a(); }
+            catch (System.Exception e) { Debug.LogWarning("[LabMaze] " + what + " failed: " + e); }
         }
 
         // ---------------------------------------------------------------- grid helpers
@@ -132,8 +145,7 @@ namespace DarkRoad
                     if (i < RoomI1) vWall[i + 1, j] = false;
                     if (j < RoomJ1) hWall[i, j + 1] = false;
                 }
-            // keep the room fairly enclosed: at most the openings the maze gave on its south side + one west + one east
-            // (just make sure it's reachable: always open south-center into the room)
+            // always reachable: open south-center into the room
             hWall[5, RoomJ0] = false;
             // entrance gap in the south boundary
             hWall[EntranceCol, 0] = false;
@@ -180,109 +192,7 @@ namespace DarkRoad
             return dist;
         }
 
-        // ---------------------------------------------------------------- geometry
-        GameObject Box(string name, Vector3 center, Vector3 size, Material m, bool collider = true, Transform parent = null)
-        {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            g.name = name;
-            g.transform.SetParent(parent ? parent : root, false);
-            g.transform.position = center;
-            g.transform.localScale = size;
-            if (m) g.GetComponent<Renderer>().sharedMaterial = m;
-            if (!collider) Destroy(g.GetComponent<Collider>());
-            return g;
-        }
-
-        void BuildGeometry()
-        {
-            var wallMat = Mats.Get("LabWall");
-            var floorMat = Mats.Get("LabFloor");
-            var ceilMat = Mats.Get("Concrete");
-            Box("LabFloor", new Vector3(0, -0.15f, 0), new Vector3(Half * 2 + 1f, 0.3f, Half * 2 + 1f), floorMat);
-            Box("LabCeiling", new Vector3(0, Height + 0.15f, 0), new Vector3(Half * 2 + 1f, 0.3f, Half * 2 + 1f), ceilMat);
-            // roof parapet / dark slab on top so it reads as a building from outside
-            Box("LabRoof", new Vector3(0, Height + 0.5f, 0), new Vector3(Half * 2 + 1.2f, 0.4f, Half * 2 + 1.2f), ceilMat, false);
-
-            var walls = new GameObject("Walls").transform; walls.SetParent(root, false);
-            const float t = 0.3f, tOuter = 0.6f;
-            // horizontal lines (constant z), merge consecutive segments
-            for (int j = 0; j <= N; j++)
-            {
-                float z = -Half + Cell * j;
-                bool outer = j == 0 || j == N;
-                int i = 0;
-                while (i < N)
-                {
-                    if (!hWall[i, j]) { i++; continue; }
-                    int s = i;
-                    while (i < N && hWall[i, j]) i++;
-                    float x0 = -Half + Cell * s, x1 = -Half + Cell * i;
-                    float th = outer ? tOuter : t;
-                    Box("WallH", new Vector3((x0 + x1) * 0.5f, Height * 0.5f, z), new Vector3(x1 - x0 + th, Height, th), wallMat, true, walls);
-                }
-            }
-            for (int i = 0; i <= N; i++)
-            {
-                float x = -Half + Cell * i;
-                bool outer = i == 0 || i == N;
-                int j = 0;
-                while (j < N)
-                {
-                    if (!vWall[i, j]) { j++; continue; }
-                    int s = j;
-                    while (j < N && vWall[i, j]) j++;
-                    float z0 = -Half + Cell * s, z1 = -Half + Cell * j;
-                    float th = outer ? tOuter : t;
-                    Box("WallV", new Vector3(x, Height * 0.5f, (z0 + z1) * 0.5f), new Vector3(th, Height, z1 - z0 + th), wallMat, true, walls);
-                }
-            }
-            // Pathfinding-only walls around the chamber (cell 5,9): only open from the south (5,8).
-            // Set AFTER geometry so they are not rendered (LabTask builds the glass chamber).
-            hWall[ChamberI, ChamberJ + 1] = true; // north
-            vWall[ChamberI, ChamberJ] = true;     // west
-            vWall[ChamberI + 1, ChamberJ] = true; // east
-        }
-
-
-        void BuildEntrance()
-        {
-            float z = -Half;
-            var frameMat = Mats.Get("RustyMetal");
-            float doorH = 3f;
-            // lintel above the door gap (gap spans x -2..2)
-            Box("DoorLintel", new Vector3(0, doorH + (Height - doorH) * 0.5f, z), new Vector3(Cell, Height - doorH, 0.6f), Mats.Get("LabWall"));
-            // side gaps between door (2.4 m wide) and cell edges
-            Box("DoorSideL", new Vector3(-1.6f, doorH * 0.5f, z), new Vector3(0.8f, doorH, 0.6f), Mats.Get("LabWall"));
-            Box("DoorSideR", new Vector3(1.6f, doorH * 0.5f, z), new Vector3(0.8f, doorH, 0.6f), Mats.Get("LabWall"));
-            // frame
-            Box("DoorFrameL", new Vector3(-1.25f, doorH * 0.5f, z - 0.35f), new Vector3(0.15f, doorH, 0.15f), frameMat, false);
-            Box("DoorFrameR", new Vector3(1.25f, doorH * 0.5f, z - 0.35f), new Vector3(0.15f, doorH, 0.15f), frameMat, false);
-            Box("DoorFrameT", new Vector3(0, doorH, z - 0.35f), new Vector3(2.65f, 0.15f, 0.15f), frameMat, false);
-            // the door itself (closed; Interactable teleports inside)
-            var door = Box("LabDoor", new Vector3(0, doorH * 0.5f, z - 0.05f), new Vector3(2.4f, doorH, 0.12f), frameMat);
-            // lit sign
-            Box("LabSign", new Vector3(0, 3.5f, z - 0.4f), new Vector3(3.6f, 0.6f, 0.08f), Mats.Emissive(new Color(0.9f, 0.95f, 1f), 3f), false);
-            Box("LabSignStripe", new Vector3(0, 3.5f, z - 0.45f), new Vector3(3.2f, 0.12f, 0.02f), Mats.Emissive(new Color(0.8f, 0.05f, 0.03f), 6f), false);
-            var lamp = FlickerLight.MakeLight(root, new Vector3(0, 3.9f, z - 1.2f), LightType.Spot, new Color(0.85f, 0.9f, 1f), 1500f, 12f, true, "EntranceLamp");
-            lamp.transform.rotation = Quaternion.Euler(70f, 0f, 0f);
-            var fl = lamp.gameObject.AddComponent<FlickerLight>(); fl.target = lamp; fl.baseIntensity = 1500f; fl.dropoutChance = 0.08f;
-            fluorescents.Add(fl);
-
-            // on-foot entrance interaction (outside the door)
-            var it = new GameObject("LabDoorInteract");
-            it.transform.SetParent(root, false);
-            it.transform.position = new Vector3(0, 1f, z - 1.2f);
-            var inter = it.AddComponent<Interactable>();
-            inter.prompt = "Hold F to enter the lab";
-            inter.lockedPrompt = "";
-            inter.radius = 3f;
-            inter.holdSeconds = 1f;
-            inter.usableFromCar = false;
-            inter.singleUse = false;
-            inter.canUse = () => GameManager.I != null && GameManager.I.Phase == GamePhase.Forest;
-            inter.onComplete = EnterOnFoot;
-        }
-
+        // ---------------------------------------------------------------- on-foot entry
         void EnterOnFoot()
         {
             var gm = GameManager.I;
@@ -296,50 +206,14 @@ namespace DarkRoad
             HUD.ShowSubtitle("Inside. Don't make a sound.", 3f);
         }
 
-        // ---------------------------------------------------------------- lighting
-        void BuildLights()
-        {
-            var tubeMat = Mats.Emissive(new Color(0.85f, 0.95f, 1f), 4f);
-            Vector2Int[] cells =
-            {
-                new Vector2Int(5, 0),                                                    // entry hall (shadows)
-                new Vector2Int(1, 2), new Vector2Int(5, 2), new Vector2Int(9, 2),
-                new Vector2Int(2, 5), new Vector2Int(5, 5), new Vector2Int(8, 5),
-                new Vector2Int(1, 8), new Vector2Int(9, 8), new Vector2Int(2, 10), new Vector2Int(9, 10),
-                new Vector2Int(5, 8),                                                    // containment room (shadows)
-            };
-            for (int k = 0; k < cells.Length; k++)
-            {
-                var c = cells[k];
-                bool shadows = k == 0 || k == 5 || k == cells.Length - 1;
-                Vector3 p = CellCenter(c.x, c.y, Height - 0.15f);
-                var tube = Box("FluoTube", p, new Vector3(0.25f, 0.06f, 1.4f), tubeMat, false);
-                var l = FlickerLight.MakeLight(root, p - Vector3.up * 0.2f, LightType.Point, new Color(0.8f, 0.92f, 1f), 600f, 7f, shadows, "Fluorescent");
-                var fl = l.gameObject.AddComponent<FlickerLight>();
-                fl.target = l; fl.fixture = tube.GetComponent<Renderer>(); fl.baseIntensity = 600f;
-                fl.dropoutChance = (k % 3 == 0) ? 0.5f : 0.12f;
-                fluorescents.Add(fl);
-                if (k % 3 == 0) SFX.Loop("fluorescent_buzz", l.transform, 0.12f);
-            }
-            // red alarm lights (off until power-on)
-            Vector2Int[] alarmCells = { new Vector2Int(4, 8), new Vector2Int(6, 10), new Vector2Int(5, 3), new Vector2Int(1, 6), new Vector2Int(9, 6), new Vector2Int(5, 0) };
-            var redMat = Mats.Emissive(new Color(1f, 0.05f, 0.02f), 6f);
-            for (int k = 0; k < alarmCells.Length; k++)
-            {
-                Vector3 p = CellCenter(alarmCells[k].x, alarmCells[k].y, Height - 0.3f) + new Vector3(1.2f, 0, 1.2f);
-                Box("AlarmBulb", p + Vector3.up * 0.1f, new Vector3(0.25f, 0.2f, 0.25f), redMat, false);
-                var l = FlickerLight.MakeLight(root, p, LightType.Point, new Color(1f, 0.08f, 0.04f), 1500f, 10f, false, "AlarmLight");
-                var ap = l.gameObject.AddComponent<AlarmPulse>(); ap.target = l; ap.phase = k * 0.17f;
-                l.gameObject.SetActive(false);
-                alarmLights.Add(l);
-            }
-        }
-
+        // ---------------------------------------------------------------- power / strobe
         public void PowerOn()
         {
             if (Powered) return;
             Powered = true;
             foreach (var l in alarmLights) if (l) l.gameObject.SetActive(true);
+            var lit = LabKit.Emis("Lab_LedRed", new Color(1f, 0.08f, 0.05f), 6f);
+            foreach (var r in alarmBulbs) if (r) r.sharedMaterial = lit;
             alarmLoop = SFX.Loop("alarm", alarmLights.Count > 0 && alarmLights[0] ? alarmLights[0].transform : transform, 0.35f);
             SFX.Play("metal_clank", ContainmentRoomCenter, 1f);
         }

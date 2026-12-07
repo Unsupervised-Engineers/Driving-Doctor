@@ -698,6 +698,7 @@ namespace DarkRoad
         Mesh[,] meshes;
         RenderParams[,,] rps;
         float[] cullV;
+        bool[] smallV;
         List<Cell> cells;
         Vector3 lastCam = new Vector3(1e9f, 0f, 0f);
         int stamp;
@@ -708,8 +709,10 @@ namespace DarkRoad
             int nv = m.GetLength(0), nl = m.GetLength(1);
             rps = new RenderParams[nv, nl, 2];
             cullV = new float[nv];
+            smallV = new bool[nv];
             for (int v = 0; v < nv; v++)
             {
+                smallV[v] = v < ConiferGen.Variants.Length && ConiferGen.Variants[v].small;
                 float cd = v < ConiferGen.Variants.Length && ConiferGen.Variants[v].small ? SmallCullDist : CullDist;
                 cullV[v] = cd * cd;
             }
@@ -781,6 +784,7 @@ namespace DarkRoad
                             if (mesh.GetIndexCount(s) == 0) continue;
                             var rp = rps[v, l, s];
                             rp.worldBounds = c.bounds;
+                            if (smallV[v]) rp.camera = cam;     // undergrowth: main view only (skip mirror cameras)
                             Graphics.RenderMeshInstanced(rp, mesh, s, c.buf[v, l], n);
                         }
                     }

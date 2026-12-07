@@ -227,27 +227,27 @@ namespace DarkRoad.EditorTools
             Surface("Lab_MetalPlate", "metal_plate", 1.5f, new Color(0.6f, 0.62f, 0.64f));
             Surface("Lab_SteelFrame", "metal_plate", 2f, new Color(0.3f, 0.32f, 0.34f), 0.8f);
 
-            Plain("Lab_Skirting", new Color(0.06f, 0.06f, 0.06f), 0.35f);
-            Plain("Lab_Steel", new Color(0.42f, 0.44f, 0.46f), 0.55f, 1f);
-            Plain("Lab_DarkSteel", new Color(0.12f, 0.13f, 0.14f), 0.45f, 0.8f);
-            Plain("Lab_Cable", new Color(0.025f, 0.025f, 0.028f), 0.45f);
-            Plain("Lab_RedPaint", new Color(0.45f, 0.04f, 0.03f), 0.45f, 0.2f);
-            Plain("Lab_YellowPaint", new Color(0.75f, 0.55f, 0.05f), 0.35f, 0.1f);
-            Plain("Lab_Paper", new Color(0.72f, 0.7f, 0.64f), 0.1f);
+            Surface("Lab_Skirting", "rusty_metal_03", 1.5f, new Color(0.09f, 0.09f, 0.09f), 0.6f);
+            Surface("Lab_Steel", "metal_plate", 1.2f, new Color(0.62f, 0.64f, 0.66f), 0.85f);
+            Surface("Lab_DarkSteel", "metal_plate", 1.2f, new Color(0.2f, 0.21f, 0.22f), 0.75f);
+            Surface("Lab_Cable", "rusty_metal_03", 0.5f, new Color(0.04f, 0.04f, 0.045f), 0.6f, 0f);
+            Surface("Lab_RedPaint", "rusty_metal_03", 1.5f, new Color(0.62f, 0.07f, 0.05f), 0.75f, 0.3f);
+            Surface("Lab_YellowPaint", "rusty_metal_03", 1.5f, new Color(0.95f, 0.7f, 0.12f), 0.7f, 0.2f);
+            Surface("Lab_Paper", "worn_plaster_wall", 1.5f, new Color(0.95f, 0.93f, 0.86f), 0.25f, 0f);
             Plain("Lab_Blood", new Color(0.16f, 0.01f, 0.008f), 0.75f);
             Plain("Lab_Puddle", new Color(0.015f, 0.016f, 0.018f), 0.96f);
             Plain("Lab_WindowGlass", new Color(0.03f, 0.04f, 0.045f), 0.93f, 0.2f);
-            Plain("Lab_Monitor", new Color(0.02f, 0.02f, 0.022f), 0.85f);
-            Plain("Lab_SignBack", new Color(0.05f, 0.055f, 0.06f), 0.4f, 0.5f);
-            Plain("Lab_RedPlate", new Color(0.45f, 0.03f, 0.03f), 0.4f);
+            Surface("Lab_Monitor", "metal_plate", 1f, new Color(0.05f, 0.05f, 0.055f), 0.8f);
+            Surface("Lab_SignBack", "metal_plate", 2f, new Color(0.08f, 0.085f, 0.09f), 0.6f);
+            Surface("Lab_RedPlate", "rusty_metal_03", 2f, new Color(0.6f, 0.05f, 0.04f), 0.6f, 0.2f);
 
-            Emissive("Lab_SignLetter", new Color(0.8f, 0.85f, 0.9f), new Color(0.75f, 0.88f, 1f), 9f);
+            Emissive("Lab_SignLetter", new Color(0.8f, 0.85f, 0.9f), new Color(0.75f, 0.88f, 1f), 4f);
             Emissive("Lab_SignLetterDim", new Color(0.4f, 0.42f, 0.45f), new Color(0.75f, 0.88f, 1f), 0.15f);
             Emissive("Lab_ExitGreen", new Color(0.05f, 0.35f, 0.1f), new Color(0.1f, 1f, 0.3f), 5f);
             Emissive("Lab_ExitWhite", new Color(0.9f, 0.95f, 0.9f), new Color(0.85f, 1f, 0.9f), 6f);
-            Emissive("Lab_TubeLit", new Color(0.9f, 0.95f, 1f), new Color(0.85f, 0.93f, 1f), 14f);
+            Emissive("Lab_TubeLit", new Color(0.9f, 0.95f, 1f), new Color(0.85f, 0.93f, 1f), 6f);
             Emissive("Lab_TubeOff", new Color(0.55f, 0.57f, 0.58f), new Color(0.6f, 0.7f, 0.75f), 0.02f);
-            Emissive("Lab_LampGlass", new Color(0.95f, 0.92f, 0.85f), new Color(1f, 0.92f, 0.75f), 18f);
+            Emissive("Lab_LampGlass", new Color(0.95f, 0.92f, 0.85f), new Color(1f, 0.92f, 0.75f), 8f);
             Emissive("Lab_LampGlassOff", new Color(0.35f, 0.35f, 0.33f), new Color(1f, 0.92f, 0.75f), 0.01f);
             Emissive("Lab_WindowLit", new Color(0.05f, 0.08f, 0.07f), new Color(0.45f, 0.75f, 0.65f), 0.6f);
             Emissive("Lab_ChamberGlow", new Color(0.05f, 0.12f, 0.3f), new Color(0.2f, 0.5f, 1f), 3f);
@@ -281,6 +281,8 @@ namespace DarkRoad.EditorTools
                 m.SetTextureScale("_BaseColorMap", new Vector2(1f / 0.6f, 1f / 0.6f));
             });
 
+            BuildDecals();
+
             // clear glass for the containment chamber
             SaveMat(MatDir, "Lab_ChamberGlass", m =>
             {
@@ -295,6 +297,118 @@ namespace DarkRoad.EditorTools
                 m.SetFloat("_DoubleSidedEnable", 1f);
                 m.renderQueue = (int)RenderQueue.Transparent;
             });
+        }
+
+        // ------------------------------------------------------------------ decals (generated textures -> HDRP/Decal)
+        delegate Color PixelFn(float u, float v);
+
+        static Texture2D GenTex(string name, int size, PixelFn fn)
+        {
+            string path = $"{Art}/Tex/{name}.png";
+            if (!File.Exists(path))
+            {
+                var t = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                        px[y * size + x] = fn((x + 0.5f) / size, (y + 0.5f) / size);
+                t.SetPixels(px);
+                File.WriteAllBytes(path, t.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(t);
+                AssetDatabase.ImportAsset(path);
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (ti != null) { ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 512; ti.SaveAndReimport(); }
+            }
+            return T(path);
+        }
+
+        static float Fbm(float x, float y, int oct = 4)
+        {
+            float a = 0.5f, f = 1f, s = 0f, n = 0f;
+            for (int i = 0; i < oct; i++) { s += a * Mathf.PerlinNoise(x * f + 17.3f * i, y * f + 5.1f * i); n += a; a *= 0.5f; f *= 2.03f; }
+            return s / n;
+        }
+
+        static void DecalMat(string name, Texture2D tex, Color tint)
+        {
+            var sh = Shader.Find("HDRP/Decal");
+            if (sh == null) { Debug.LogWarning("[LabSetup] HDRP/Decal shader missing"); return; }
+            string path = $"{MatDir}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            bool isNew = m == null;
+            if (isNew) m = new Material(sh); else m.shader = sh;
+            m.SetTexture("_BaseColorMap", tex);
+            m.SetColor("_BaseColor", tint);
+            m.SetFloat("_AffectAlbedo", 1f);
+            m.SetFloat("_AffectNormal", 0f);
+            m.SetFloat("_DecalBlend", 1f);
+            m.enableInstancing = true;
+            try { HDShaderUtils.ResetMaterialKeywords(m); } catch (Exception e) { Debug.LogWarning("[LabSetup] decal keywords " + name + ": " + e.Message); }
+            if (isNew) AssetDatabase.CreateAsset(m, path);
+            EditorUtility.SetDirty(m);
+        }
+
+        static void BuildDecals()
+        {
+            // wall-base grime: dark, denser toward the bottom (v=0), ragged top edge
+            var grime = GenTex("gen_grime", 256, (u, v) =>
+            {
+                float n = Fbm(u * 6f, v * 3f);
+                float edge = Mathf.Clamp01((0.75f - v) * 2.2f + (n - 0.5f) * 1.4f);
+                float side = Mathf.Clamp01(Mathf.Min(u, 1f - u) * 6f);
+                float a = edge * side * (0.55f + 0.45f * Fbm(u * 20f, v * 20f, 3));
+                return new Color(0.09f, 0.075f, 0.05f, Mathf.Clamp01(a));
+            });
+            // leak streaks: vertical drips from the top
+            var leak = GenTex("gen_leak", 256, (u, v) =>
+            {
+                float col = Fbm(u * 14f, 0.3f, 3);
+                float len = 0.25f + 0.75f * col;
+                float d = 1f - v;
+                float streak = Mathf.Clamp01((len - d) * 4f) * Mathf.Clamp01((Mathf.PerlinNoise(u * 40f, 3.3f) - 0.35f) * 3f);
+                float side = Mathf.Clamp01(Mathf.Min(u, 1f - u) * 5f);
+                return new Color(0.12f, 0.09f, 0.05f, Mathf.Clamp01(streak * side * 0.85f));
+            });
+            // blood: central splat + droplets
+            var blood = GenTex("gen_blood", 256, (u, v) =>
+            {
+                float dx = u - 0.5f, dy = v - 0.5f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float ang = Mathf.Atan2(dy, dx);
+                float edge = 0.24f + 0.12f * Fbm(Mathf.Cos(ang) * 2f + 3f, Mathf.Sin(ang) * 2f + 3f) + 0.05f * Mathf.Sin(ang * 9f);
+                float body = Mathf.Clamp01((edge - r) * 25f);
+                float drops = Mathf.PerlinNoise(u * 34f, v * 34f) > 0.8f && r < 0.47f ? 1f : 0f;
+                float a = Mathf.Max(body, drops);
+                float dark = 0.7f + 0.3f * Fbm(u * 10f, v * 10f, 3);
+                return new Color(0.28f * dark, 0.015f, 0.01f, a);
+            });
+            // claw scratches: 4 parallel slightly curved gouges
+            var scratch = GenTex("gen_scratch", 256, (u, v) =>
+            {
+                float a = 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    float cx = 0.25f + k * 0.15f + 0.08f * Mathf.Sin(v * 3f + k);
+                    float w = 0.012f * Mathf.Clamp01(Mathf.Sin(v * Mathf.PI) * 1.6f);
+                    float d = Mathf.Abs(u - cx);
+                    if (v > 0.08f + 0.04f * k && v < 0.92f - 0.03f * k) a = Mathf.Max(a, Mathf.Clamp01(1f - d / Mathf.Max(0.001f, w)));
+                }
+                return new Color(0.06f, 0.05f, 0.045f, a * 0.95f);
+            });
+            // floor stain (oil / dried fluid)
+            var stain = GenTex("gen_stain", 256, (u, v) =>
+            {
+                float dx = u - 0.5f, dy = v - 0.5f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy) * 2f;
+                float n = Fbm(u * 5f, v * 5f);
+                float a = Mathf.Clamp01((0.85f - r + (n - 0.5f) * 0.6f) * 3f) * (0.5f + 0.5f * n);
+                return new Color(0.03f, 0.03f, 0.028f, a * 0.8f);
+            });
+            DecalMat("Lab_DecalGrime", grime, Color.white);
+            DecalMat("Lab_DecalLeak", leak, Color.white);
+            DecalMat("Lab_DecalBlood", blood, Color.white);
+            DecalMat("Lab_DecalScratch", scratch, Color.white);
+            DecalMat("Lab_DecalStain", stain, Color.white);
         }
 
         // ------------------------------------------------------------------ prop materials
@@ -526,6 +640,13 @@ namespace DarkRoad.EditorTools
             var inst = UnityEngine.Object.Instantiate(src);
             inst.transform.position = Vector3.zero; inst.transform.rotation = Quaternion.identity;
             var full = RendererBounds(inst);
+            // Some Poly Haven FBX arrive Z-up (lying on their side): detect by the known height and stand them up.
+            if (s.nodes == null && s.height > 0f && Mathf.Abs(full.size.z - s.height) < Mathf.Abs(full.size.y - s.height) * 0.5f)
+            {
+                inst.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+                full = RendererBounds(inst);
+                Debug.Log("[LabSetup] " + s.name + ": Z-up model, rotated upright");
+            }
             float factor = s.height > 0f && full.size.y > 1e-4f ? s.height / full.size.y : 1f;
 
             var root = new GameObject(s.name);

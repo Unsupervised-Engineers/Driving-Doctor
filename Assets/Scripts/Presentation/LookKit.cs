@@ -22,6 +22,10 @@ namespace DarkRoad
         public static bool AutoConfigureCameras = true;
         /// Runtime watcher gives lights named "Headlight*" the low-beam cookie + volumetric beam once.
         public static bool AutoSetupHeadlights = true;
+        /// Azimuth (deg, from +Z towards +X) of the moon inside the NightSky cubemap (kloppenheim_02 puresky).
+        /// LookRuntime rotates the HDRI sky so the visible moon sits above the scene's directional (moon) light.
+        public static float SkyMoonAzimuth = 125.6f;
+        public static bool AutoAlignSky = true;
 
         // ---------------------------------------------------------------- textures
         static Texture2D cookie; static bool cookieTried;
@@ -305,11 +309,34 @@ namespace DarkRoad
         readonly HashSet<int> done = new HashSet<int>();
         Camera[] buf = new Camera[16];
         float next;
+        bool skyAligned;
+
+        void AlignSky()
+        {
+            Light moon = null;
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Directional && l.isActiveAndEnabled) { moon = l; break; }
+            if (moon == null) return;
+            skyAligned = true;
+            try
+            {
+                var prof = Resources.Load<VolumeProfile>("NightVolumeProfile");
+                if (prof != null && prof.TryGet<HDRISky>(out var sky))
+                {
+                    Vector3 d = -moon.transform.forward;
+                    float az = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                    sky.rotation.value = Mathf.Repeat(LookKit.SkyMoonAzimuth - az, 360f);
+                    Debug.Log("[Look] sky rotation " + sky.rotation.value.ToString("F1") + " (moon az " + az.ToString("F1") + ")");
+                }
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Look] AlignSky: " + e.Message); }
+        }
 
         void Update()
         {
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + 0.25f;
+            if (LookKit.AutoAlignSky && !skyAligned) AlignSky();
             if (LookKit.AutoConfigureCameras)
             {
                 if (buf.Length < Camera.allCamerasCount) buf = new Camera[Camera.allCamerasCount + 8];

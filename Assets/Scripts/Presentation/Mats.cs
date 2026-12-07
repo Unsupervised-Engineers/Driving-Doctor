@@ -46,6 +46,23 @@ namespace DarkRoad
                 case "Twig": return Lit(new Color(0.75f, 0.7f, 0.6f), 0.1f);
                 case "Rock": return Lit(new Color(0.35f, 0.35f, 0.34f), 0.2f);
                 case "Wood": return Lit(new Color(0.35f, 0.24f, 0.15f), 0.2f);
+                // LOOK quality library (fallbacks if Resources/Materials wasn't generated)
+                case "WetAsphalt": return Lit(new Color(0.05f, 0.05f, 0.055f), 0.85f);
+                case "Chrome": return Lit(new Color(0.85f, 0.85f, 0.88f), 0.94f);
+                case "BrushedMetal": return Lit(new Color(0.6f, 0.6f, 0.62f), 0.6f);
+                case "BlackPlastic": return Lit(new Color(0.035f, 0.035f, 0.038f), 0.35f);
+                case "Tire": return Lit(new Color(0.028f, 0.028f, 0.03f), 0.25f);
+                case "Leather": return Lit(new Color(0.2f, 0.12f, 0.08f), 0.45f);
+                case "DarkLeather": return Lit(new Color(0.06f, 0.055f, 0.05f), 0.45f);
+                case "SeatFabric": return Lit(new Color(0.08f, 0.08f, 0.09f), 0.1f);
+                case "Carpet": return Lit(new Color(0.07f, 0.065f, 0.06f), 0.05f);
+                case "GaugeSpeedo": case "GaugeTach": return Emissive(new Color(1f, 0.72f, 0.45f), 0.5f);
+                case "HeadlightBulb": return Emissive(new Color(1f, 0.9f, 0.75f), 40f);
+                case "TaillightLens": return Emissive(new Color(1f, 0.04f, 0.02f), 6f);
+                case "SodiumBulb": return Emissive(new Color(1f, 0.5f, 0.15f), 60f);
+                case "FluorescentTube": return Emissive(new Color(0.85f, 1f, 0.92f), 25f);
+                case "WindshieldGlass": case "LensClear": return Get("Glass");
+                case "WindshieldDirt": return null;
                 default: return Lit(new Color(0.5f, 0.5f, 0.5f), 0.3f);
             }
         }

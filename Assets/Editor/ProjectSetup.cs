@@ -1,5 +1,9 @@
-// OWNER: Presentation agent. Batch-mode project setup: HDRP asset, materials, sky/fog volume, main scene, build.
+// OWNER: LOOK agent (was Presentation). Batch-mode project setup: HDRP asset (quality, volumetrics, SSR, SSAO, contact shadows,
+// lens flares, dynamic resolution / DLSS), texture import, shared PBR material library (Resources/Materials), moonlit HDRI sky,
+// night volume profile (fog, exposure, grade, bloom + lens dirt, grain...), Main scene, Windows build.
+// Entry points (keep): Run() [called last by SetupAll, exits in batchmode] and BuildWindows() [tools/unity.sh build].
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Rendering.HighDefinition;
@@ -12,10 +16,12 @@ namespace DarkRoad.EditorTools
 {
     public static class ProjectSetup
     {
-        const string TexDir = "Assets/Art/Textures";
+        const string TexDir = "Assets/Art/Textures";       // lead's 2k Poly Haven set (diff / nor_gl / arm)
+        const string LookTex = "Assets/Art/Look/Tex";      // LOOK set (diff / nor_gl / HDRP mask) + custom maps
         const string MatDir = "Assets/Resources/Materials";
         const string HdrpAssetPath = "Assets/Settings/DarkRoadHDRP.asset";
         const string ScenePath = "Assets/Scenes/Main.unity";
+        const string CookiePath = "Assets/Resources/Materials/Look_HeadlightCookie.png";
 
         [MenuItem("DarkRoad/Run Project Setup")]
         public static void Run()
@@ -38,6 +44,11 @@ namespace DarkRoad.EditorTools
         {
             try { a(); Debug.Log("[Setup] " + name + " ok"); }
             catch (Exception e) { Debug.LogError("[Setup] " + name + " FAILED: " + e); }
+        }
+
+        static void Try(string what, Action a)
+        {
+            try { a(); } catch (Exception e) { Debug.LogWarning("[Setup] " + what + ": " + e.Message); }
         }
 
         static void EnsureFolder(string path)
@@ -88,27 +99,76 @@ namespace DarkRoad.EditorTools
                 AssetDatabase.CreateAsset(asset, HdrpAssetPath);
             }
 
-            try
+            Try("rp features", () =>
             {
                 var s = asset.currentPlatformRenderPipelineSettings;
                 s.supportVolumetrics = true;
                 s.supportSSAO = true;
-                s.supportSSR = true;
-                s.supportMotionVectors = true;
-                s.supportDecals = true;
+                s.supportSSR = true;                 // wet asphalt reflections of lamps / headlights
+                s.supportSSRTransparent = false;
+                s.supportSSGI = false;
+                s.supportMotionVectors = true;       // TAA / motion blur / STP / DLSS
+                s.supportDecals = true;              // puddles, tyre marks, cracks (ROADSIDE)
+                s.supportDecalLayers = false;
+                s.supportDataDrivenLensFlare = true; // LookKit.AddFlare
+                s.supportScreenSpaceLensFlare = false;
+                s.supportShadowMask = false;
+                s.supportVolumetricClouds = false;
+                s.supportWater = false;
+                s.supportRayTracing = false;
+                s.supportTerrainHole = true;
+                s.colorBufferFormat = RenderPipelineSettings.ColorBufferFormat.R11G11B10;
                 asset.currentPlatformRenderPipelineSettings = s;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] rp settings: " + e.Message); }
+            });
 
-            try
-            {   // contact shadows: enable on every quality tier
+            Try("light loop", () =>
+            {
+                var s = asset.currentPlatformRenderPipelineSettings;
+                s.lightLoopSettings.cookieAtlasSize = CookieAtlasResolution.CookieResolution2048;
+                s.lightLoopSettings.maxPunctualLightsOnScreen = Mathf.Max(s.lightLoopSettings.maxPunctualLightsOnScreen, 128);
+                s.lightLoopSettings.maxDecalsOnScreen = Mathf.Max(s.lightLoopSettings.maxDecalsOnScreen, 512);
+                asset.currentPlatformRenderPipelineSettings = s;
+            });
+
+            Try("shadows", () =>
+            {
+                var s = asset.currentPlatformRenderPipelineSettings;
+                s.hdShadowInitParams.punctualLightShadowAtlas.shadowAtlasResolution = 4096;
+                s.hdShadowInitParams.maxShadowRequests = Mathf.Max(s.hdShadowInitParams.maxShadowRequests, 64);
+                s.hdShadowInitParams.maxDirectionalShadowMapResolution = 2048;
+                s.hdShadowInitParams.maxPunctualShadowMapResolution = 2048;
+                asset.currentPlatformRenderPipelineSettings = s;
+            });
+
+            Try("dynamic resolution", () =>
+            {
+                var s = asset.currentPlatformRenderPipelineSettings;
+                var d = s.dynamicResolutionSettings;
+                d.enabled = true;
+                d.dynResType = DynamicResolutionType.Hardware;      // falls back to software where unsupported
+                d.upsampleFilter = DynamicResUpscaleFilter.TAAU;
+                d.useMipBias = true;
+                d.forceResolution = true;
+                d.forcedPercentage = 77f;                           // STP/TAAU "quality" (DLSS optimal settings override)
+                d.minPercentage = 60f;
+                d.maxPercentage = 100f;
+                d.enableDLSS = true;                                // needs com.unity.modules.nvidia; otherwise STP is used
+                d.DLSSUseOptimalSettings = true;
+                d.DLSSPerfQualitySetting = 1;                       // Balanced
+                d.DLSSSharpness = 0.5f;
+                d.advancedUpscalerNames = new List<string> { "DLSS", "STP" };
+                s.dynamicResolutionSettings = d;
+                asset.currentPlatformRenderPipelineSettings = s;
+            });
+
+            Try("contact shadows", () =>
+            {
                 var so = new SerializedObject(asset);
                 var vals = so.FindProperty("m_RenderPipelineSettings.lightSettings.useContactShadow.m_Values");
                 if (vals != null && vals.isArray)
                     for (int i = 0; i < vals.arraySize; i++) vals.GetArrayElementAtIndex(i).boolValue = true;
                 so.ApplyModifiedPropertiesWithoutUndo();
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] contact shadows: " + e.Message); }
+            });
 
             EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssets();
@@ -119,6 +179,8 @@ namespace DarkRoad.EditorTools
             {
                 QualitySettings.SetQualityLevel(i, false);
                 QualitySettings.renderPipeline = asset;
+                QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+                QualitySettings.vSyncCount = 0;
             }
             QualitySettings.SetQualityLevel(cur, false);
             try
@@ -148,32 +210,69 @@ namespace DarkRoad.EditorTools
         // ------------------------------------------------------------------ textures
         static void ImportTextures()
         {
-            if (!Directory.Exists(TexDir)) return;
-            foreach (var f in Directory.GetFiles(TexDir, "*.jpg"))
+            if (Directory.Exists(TexDir))
+                foreach (var f in Directory.GetFiles(TexDir, "*.jpg")) ConfigureTexture(f.Replace('\\', '/'));
+            if (Directory.Exists(LookTex))
+                foreach (var f in Directory.GetFiles(LookTex))
+                {
+                    if (f.EndsWith(".meta")) continue;
+                    ConfigureTexture(f.Replace('\\', '/'));
+                }
+            // headlight cookie
+            var imp = AssetImporter.GetAtPath(CookiePath) as TextureImporter;
+            if (imp != null)
             {
-                string path = f.Replace('\\', '/');
-                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
-                if (imp == null) continue;
-                bool changed = false;
-                if (path.Contains("_nor_gl_"))
-                {
-                    if (imp.textureType != TextureImporterType.NormalMap) { imp.textureType = TextureImporterType.NormalMap; changed = true; }
-                }
-                else if (path.Contains("_arm_"))
-                {
-                    if (imp.sRGBTexture) { imp.sRGBTexture = false; changed = true; }
-                }
-                if (imp.maxTextureSize != 2048) { imp.maxTextureSize = 2048; changed = true; }
-                if (imp.anisoLevel != 8) { imp.anisoLevel = 8; changed = true; }
-                if (!imp.mipmapEnabled) { imp.mipmapEnabled = true; changed = true; }
-                if (changed) imp.SaveAndReimport();
+                imp.textureType = TextureImporterType.Default;
+                imp.sRGBTexture = true;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.mipmapEnabled = true;
+                imp.maxTextureSize = 512;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.SaveAndReimport();
             }
         }
 
-        static Texture2D Tex(string baseName, string kind)
+        static void ConfigureTexture(string path)
         {
-            return AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{baseName}_{kind}_2k.jpg");
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) return;
+            string n = Path.GetFileNameWithoutExtension(path);
+            bool changed = false;
+            bool normal = n.Contains("_nor_gl") || n.EndsWith("_nor");
+            bool linear = n.Contains("_arm") || n.EndsWith("_mask");
+            bool ui = n.StartsWith("gauge_") || n.StartsWith("lens_dirt") || n.StartsWith("windshield_dirt");
+            if (normal && imp.textureType != TextureImporterType.NormalMap) { imp.textureType = TextureImporterType.NormalMap; changed = true; }
+            if (!normal && imp.textureType != TextureImporterType.Default) { imp.textureType = TextureImporterType.Default; changed = true; }
+            if (linear && imp.sRGBTexture) { imp.sRGBTexture = false; changed = true; }
+            int max = ui ? 1024 : 2048;
+            if (imp.maxTextureSize != max) { imp.maxTextureSize = max; changed = true; }
+            if (imp.anisoLevel != 8) { imp.anisoLevel = 8; changed = true; }
+            if (!imp.mipmapEnabled) { imp.mipmapEnabled = true; changed = true; }
+            if (ui && imp.wrapMode != TextureWrapMode.Clamp) { imp.wrapMode = TextureWrapMode.Clamp; changed = true; }
+            if (n.StartsWith("windshield_dirt") || n.StartsWith("gauge_"))
+            {
+                if (!imp.alphaIsTransparency) { imp.alphaIsTransparency = true; changed = true; }
+            }
+            if (changed) imp.SaveAndReimport();
         }
+
+        struct PbrSet { public Texture2D diff, nor, mask; }
+
+        /// Prefers Art/Look/Tex (<id>_diff.jpg, <id>_nor_gl.jpg, <id>_mask.png), falls back to Art/Textures (<id>_diff_2k.jpg ...).
+        static PbrSet Pbr(string id)
+        {
+            var s = new PbrSet
+            {
+                diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LookTex}/{id}_diff.jpg"),
+                nor = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LookTex}/{id}_nor_gl.jpg"),
+                mask = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LookTex}/{id}_mask.png")
+            };
+            if (s.diff == null) s.diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{id}_diff_2k.jpg");
+            if (s.nor == null) s.nor = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{id}_nor_gl_2k.jpg");
+            return s;
+        }
+
+        static Texture2D LookTexture(string file) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{LookTex}/{file}");
 
         // ------------------------------------------------------------------ materials
         static Shader LitShader()
@@ -191,33 +290,73 @@ namespace DarkRoad.EditorTools
             if (isNew) m = new Material(LitShader());
             else m.shader = LitShader();
             m.name = name;
+            // reset the bits a previous setup may have left
+            ResetLit(m);
             try { setup(m); } catch (Exception e) { Debug.LogWarning("[Setup] mat " + name + ": " + e.Message); }
+            m.enableInstancing = true;
             try { HDShaderUtils.ResetMaterialKeywords(m); } catch (Exception e) { Debug.LogWarning("[Setup] reset keywords " + name + ": " + e.Message); }
             if (isNew) AssetDatabase.CreateAsset(m, path);
             EditorUtility.SetDirty(m);
             return m;
         }
 
-        static void Textured(string name, string texBase, float smooth, Vector2 tiling, Color tint, string altBase = null)
+        static void ResetLit(Material m)
+        {
+            m.SetTexture("_BaseColorMap", null);
+            m.SetTexture("_NormalMap", null);
+            m.SetTexture("_MaskMap", null);
+            m.SetTexture("_EmissiveColorMap", null);
+            m.DisableKeyword("_NORMALMAP"); m.DisableKeyword("_MASKMAP"); m.DisableKeyword("_EMISSIVE_COLOR_MAP");
+            m.SetColor("_EmissiveColor", Color.black);
+            m.SetFloat("_SurfaceType", 0f);
+            m.SetFloat("_DoubleSidedEnable", 0f);
+            m.SetFloat("_AlphaCutoffEnable", 0f);
+            m.SetFloat("_CoatMask", 0f);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_MetallicRemapMin", 0f); m.SetFloat("_MetallicRemapMax", 1f);
+            m.SetFloat("_SmoothnessRemapMin", 0f); m.SetFloat("_SmoothnessRemapMax", 1f);
+            m.SetFloat("_AORemapMin", 0f); m.SetFloat("_AORemapMax", 1f);
+            m.SetFloat("_NormalScale", 1f);
+            m.SetTextureScale("_BaseColorMap", Vector2.one);
+            m.SetTextureOffset("_BaseColorMap", Vector2.zero);
+            m.renderQueue = -1;
+        }
+
+        static void ApplyPbr(Material m, PbrSet t, Vector2 tiling, Color tint, Vector2 smoothRemap, float normalScale = 1f, float aoMin = 0f)
+        {
+            m.SetColor("_BaseColor", tint);
+            if (t.diff != null) m.SetTexture("_BaseColorMap", t.diff);
+            if (t.nor != null)
+            {
+                m.SetTexture("_NormalMap", t.nor);
+                m.SetFloat("_NormalScale", normalScale);
+                m.EnableKeyword("_NORMALMAP");
+                m.EnableKeyword("_NORMALMAP_TANGENT_SPACE");
+            }
+            if (t.mask != null)
+            {
+                m.SetTexture("_MaskMap", t.mask);
+                m.EnableKeyword("_MASKMAP");
+                m.SetFloat("_SmoothnessRemapMin", smoothRemap.x);
+                m.SetFloat("_SmoothnessRemapMax", smoothRemap.y);
+                m.SetFloat("_AORemapMin", aoMin);
+                m.SetFloat("_AORemapMax", 1f);
+                m.SetFloat("_MetallicRemapMin", 0f);
+                m.SetFloat("_MetallicRemapMax", 1f);
+            }
+            else m.SetFloat("_Smoothness", (smoothRemap.x + smoothRemap.y) * 0.5f);
+            m.SetFloat("_Metallic", 0f);
+            m.SetTextureScale("_BaseColorMap", tiling);
+            m.mainTextureScale = tiling;
+        }
+
+        static void Textured(string name, string id, Vector2 tiling, Color tint, Vector2 smoothRemap, float normalScale = 1f, string altId = null)
         {
             SaveMat(name, m =>
             {
-                var diff = Tex(texBase, "diff");
-                var nor = Tex(texBase, "nor_gl");
-                if (diff == null && altBase != null) { diff = Tex(altBase, "diff"); nor = Tex(altBase, "nor_gl") ?? nor; }
-                m.SetColor("_BaseColor", tint);
-                if (diff != null) m.SetTexture("_BaseColorMap", diff);
-                if (nor != null)
-                {
-                    m.SetTexture("_NormalMap", nor);
-                    m.SetFloat("_NormalScale", 1f);
-                    m.EnableKeyword("_NORMALMAP");
-                    m.EnableKeyword("_NORMALMAP_TANGENT_SPACE");
-                }
-                m.SetFloat("_Smoothness", smooth);
-                m.SetFloat("_Metallic", 0f);
-                m.SetTextureScale("_BaseColorMap", tiling);
-                m.mainTextureScale = tiling;
+                var t = Pbr(id);
+                if (t.diff == null && altId != null) t = Pbr(altId);
+                ApplyPbr(m, t, tiling, tint, smoothRemap, normalScale);
             });
         }
 
@@ -246,46 +385,108 @@ namespace DarkRoad.EditorTools
             });
         }
 
+        static void Transparent(Material m, Color c, float smooth, bool doubleSided = true)
+        {
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", smooth);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_SurfaceType", 1f);       // transparent
+            m.SetFloat("_BlendMode", 0f);         // alpha
+            m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1f);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_TransparentZWrite", 0f);
+            m.SetFloat("_DoubleSidedEnable", doubleSided ? 1f : 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+        }
+
+        static void Gauge(string name, string file, Color glow, float nits)
+        {
+            SaveMat(name, m =>
+            {
+                var tex = LookTexture(file);
+                m.SetColor("_BaseColor", Color.white);
+                if (tex != null) { m.SetTexture("_BaseColorMap", tex); m.SetTexture("_EmissiveColorMap", tex); m.EnableKeyword("_EMISSIVE_COLOR_MAP"); }
+                m.SetFloat("_Smoothness", 0.75f);
+                m.SetFloat("_UseEmissiveIntensity", 0f);
+                Color e = glow.linear * nits; e.a = 1f;
+                m.SetColor("_EmissiveColor", e);
+                m.SetColor("_EmissiveColorLDR", glow);
+                m.SetFloat("_EmissiveIntensity", nits);
+            });
+        }
+
         static void BuildMaterials()
         {
             Vector2 one = Vector2.one;
-            Textured("Road", "asphalt_02", 0.35f, new Vector2(1f, 1f), new Color(0.75f, 0.75f, 0.75f));
-            Textured("ForestGround", "forest_leaves_02", 0.15f, one, new Color(0.8f, 0.8f, 0.75f), "brown_mud_leaves_01");
-            Textured("Bark", "pine_bark", 0.15f, new Vector2(1f, 2f), Color.white);
-            Textured("Concrete", "concrete_wall_008", 0.2f, new Vector2(2f, 2f), Color.white);
-            Textured("LabFloor", "concrete_floor_worn_001", 0.45f, new Vector2(3f, 3f), Color.white);
-            Textured("HouseWall", "plastered_wall", 0.15f, new Vector2(2f, 2f), Color.white);
-            Textured("GarageDoor", "rusty_metal_shutter", 0.35f, one, Color.white);
-            Textured("Gravel", "gravel_road", 0.1f, new Vector2(2f, 2f), Color.white);
-            Textured("RustyMetal", "rusty_metal_02", 0.35f, one, Color.white);
-            Textured("LabWall", "concrete_wall_008", 0.25f, new Vector2(3f, 1f), new Color(0.8f, 0.82f, 0.85f));
+            // ---- world (contract names). Night = damp: smoothness remapped up a little everywhere outdoors.
+            Textured("Road", "asphalt_02", one, new Color(0.62f, 0.62f, 0.64f), new Vector2(0.38f, 0.82f), 0.9f);   // wet asphalt (SSR)
+            Textured("WetAsphalt", "asphalt_02", one, new Color(0.45f, 0.45f, 0.47f), new Vector2(0.72f, 0.95f), 0.6f);
+            Textured("ForestGround", "forest_leaves_02", one, new Color(0.8f, 0.8f, 0.75f), new Vector2(0.05f, 0.5f), 1f, "brown_mud_leaves_01");
+            Textured("Bark", "pine_bark", new Vector2(1f, 2f), Color.white, new Vector2(0.05f, 0.4f));
+            Textured("Concrete", "concrete_wall_008", new Vector2(2f, 2f), Color.white, new Vector2(0.05f, 0.45f));
+            Textured("LabFloor", "concrete_floor_worn_001", new Vector2(3f, 3f), Color.white, new Vector2(0.3f, 0.75f));
+            Textured("HouseWall", "plastered_wall", new Vector2(2f, 2f), Color.white, new Vector2(0f, 0.35f));
+            Textured("GarageDoor", "rusty_metal_shutter", one, Color.white, new Vector2(0.1f, 0.6f));
+            Textured("Gravel", "gravel_road", new Vector2(2f, 2f), Color.white, new Vector2(0.05f, 0.45f));
+            Textured("RustyMetal", "rusty_metal_02", one, Color.white, new Vector2(0.1f, 0.65f));
+            Textured("LabWall", "concrete_wall_008", new Vector2(3f, 1f), new Color(0.8f, 0.82f, 0.85f), new Vector2(0.1f, 0.5f));
 
             Plain("PineNeedles", new Color(0.05f, 0.11f, 0.06f), 0.15f);
-            Plain("CarPaint", new Color(0.12f, 0.16f, 0.22f), 0.8f, 0.3f);
-            Plain("Dashboard", new Color(0.05f, 0.05f, 0.05f), 0.25f);
-            Plain("Rubber", new Color(0.03f, 0.03f, 0.03f), 0.2f);
             Plain("Twig", new Color(0.75f, 0.7f, 0.6f), 0.1f);
-            Plain("Rock", new Color(0.35f, 0.35f, 0.34f), 0.2f);
-            Plain("Wood", new Color(0.35f, 0.24f, 0.15f), 0.2f);
+            Plain("Rock", new Color(0.35f, 0.35f, 0.34f), 0.3f);
+            Plain("Wood", new Color(0.35f, 0.24f, 0.15f), 0.25f);
             Plain("_LitTemplate", Color.grey, 0.3f);
+
+            // ---- vehicle / props quality library
+            SaveMat("CarPaint", m =>
+            {   // dark gun-metal blue metallic base + clear coat (sharp second specular lobe like real automotive paint)
+                m.SetColor("_BaseColor", new Color(0.09f, 0.12f, 0.17f));
+                m.SetFloat("_Metallic", 0.55f);
+                m.SetFloat("_Smoothness", 0.55f);
+                m.SetFloat("_CoatMask", 1f);
+            });
+            Plain("Chrome", new Color(0.9f, 0.9f, 0.92f), 0.94f, 1f);
+            Plain("BrushedMetal", new Color(0.62f, 0.62f, 0.64f), 0.62f, 1f);
+            Plain("BlackPlastic", new Color(0.035f, 0.035f, 0.038f), 0.35f);
+            Plain("Rubber", new Color(0.03f, 0.03f, 0.03f), 0.22f);
+            SaveMat("Tire", m =>
+            {
+                m.SetColor("_BaseColor", new Color(0.028f, 0.028f, 0.03f));
+                m.SetFloat("_Smoothness", 0.25f);
+                var n = LookTexture("tire_tread_nor.png");
+                if (n != null) { m.SetTexture("_NormalMap", n); m.SetFloat("_NormalScale", 1.2f); m.EnableKeyword("_NORMALMAP"); m.EnableKeyword("_NORMALMAP_TANGENT_SPACE"); }
+                m.SetTextureScale("_BaseColorMap", new Vector2(6f, 1f));
+            });
+            SaveMat("Dashboard", m => ApplyPbr(m, Pbr("fabric_leather_01"), new Vector2(3f, 3f), new Color(0.16f, 0.16f, 0.17f), new Vector2(0.15f, 0.45f), 0.7f));
+            SaveMat("Leather", m => ApplyPbr(m, Pbr("brown_leather"), new Vector2(2f, 2f), new Color(0.55f, 0.5f, 0.48f), new Vector2(0.2f, 0.6f)));
+            SaveMat("DarkLeather", m => ApplyPbr(m, Pbr("fabric_leather_02"), new Vector2(2f, 2f), new Color(0.25f, 0.24f, 0.24f), new Vector2(0.2f, 0.55f)));
+            SaveMat("SeatFabric", m => ApplyPbr(m, Pbr("denim_fabric_04"), new Vector2(3f, 3f), new Color(0.32f, 0.32f, 0.34f), new Vector2(0f, 0.25f)));
+            SaveMat("Carpet", m => ApplyPbr(m, Pbr("dirty_carpet"), new Vector2(3f, 3f), new Color(0.35f, 0.33f, 0.32f), new Vector2(0f, 0.2f)));
+            Gauge("GaugeSpeedo", "gauge_speedo.png", new Color(1f, 0.72f, 0.45f), 2.5f);
+            Gauge("GaugeTach", "gauge_tach.png", new Color(1f, 0.72f, 0.45f), 2.5f);
 
             EmissiveMat("GhostBody", new Color(0.35f, 0.01f, 0.01f), new Color(0.9f, 0.03f, 0.02f), 4f);
             EmissiveMat("GhostCore", new Color(1f, 0.2f, 0.15f), new Color(1f, 0.12f, 0.06f), 60f);
+            EmissiveMat("HeadlightBulb", new Color(1f, 0.95f, 0.85f), new Color(1f, 0.9f, 0.75f), 40f);
+            EmissiveMat("TaillightLens", new Color(0.4f, 0.02f, 0.02f), new Color(1f, 0.04f, 0.02f), 6f);
+            EmissiveMat("SodiumBulb", new Color(1f, 0.6f, 0.3f), new Color(1f, 0.5f, 0.15f), 60f);
+            EmissiveMat("FluorescentTube", new Color(0.9f, 1f, 0.95f), new Color(0.85f, 1f, 0.92f), 25f);
 
-            SaveMat("Glass", m =>
+            SaveMat("Glass", m => Transparent(m, new Color(0.55f, 0.65f, 0.7f, 0.14f), 0.97f));
+            SaveMat("WindshieldGlass", m =>
             {
-                m.SetColor("_BaseColor", new Color(0.55f, 0.65f, 0.7f, 0.18f));
-                m.SetFloat("_Smoothness", 0.95f);
-                m.SetFloat("_Metallic", 0f);
-                m.SetFloat("_SurfaceType", 1f);       // transparent
-                m.SetFloat("_BlendMode", 0f);         // alpha
-                m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1f);
-                m.SetFloat("_ZWrite", 0f);
-                m.SetFloat("_TransparentZWrite", 0f);
-                m.SetFloat("_DoubleSidedEnable", 1f);
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                m.renderQueue = (int)RenderQueue.Transparent;
+                Transparent(m, new Color(0.5f, 0.6f, 0.62f, 0.1f), 0.97f);
+                var n = LookTexture("windshield_nor.png");
+                if (n != null) { m.SetTexture("_NormalMap", n); m.SetFloat("_NormalScale", 0.25f); m.EnableKeyword("_NORMALMAP"); m.EnableKeyword("_NORMALMAP_TANGENT_SPACE"); }
             });
+            SaveMat("WindshieldDirt", m =>
+            {   // overlay quad just inside the windshield: dried rain spots + grime that catch the headlight / lamp glare
+                Transparent(m, new Color(0.55f, 0.55f, 0.52f, 0.55f), 0.35f);
+                var t = LookTexture("windshield_dirt.png");
+                if (t != null) m.SetTexture("_BaseColorMap", t);
+            });
+            SaveMat("LensClear", m => Transparent(m, new Color(0.9f, 0.92f, 0.95f, 0.08f), 0.98f));
             AssetDatabase.SaveAssets();
         }
 
@@ -320,6 +521,12 @@ namespace DarkRoad.EditorTools
         }
 
         // ------------------------------------------------------------------ volume profile
+        static void Quality(VolumeComponentWithQuality c, int level)
+        {
+            c.quality.value = level;
+            c.quality.overrideState = true;
+        }
+
         static void BuildVolumeProfile()
         {
             string path = "Assets/Resources/NightVolumeProfile.asset";
@@ -328,94 +535,151 @@ namespace DarkRoad.EditorTools
             AssetDatabase.CreateAsset(profile, path);
             var cube = AssetDatabase.LoadAssetAtPath<Cubemap>("Assets/Resources/NightSky.hdr");
 
-            try
+            Try("visual env", () =>
             {
                 var env = profile.Add<VisualEnvironment>(true);
                 env.skyType.value = (int)SkyType.HDRI;
                 env.skyAmbientMode.value = SkyAmbientMode.Dynamic;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] visual env: " + e.Message); }
+            });
 
-            try
-            {
+            Try("hdri sky", () =>
+            {   // kloppenheim_02 (pure sky) is a real moonlit night capture; LookRuntime rotates it so the moon sits
+                // above the moon directional light. Exposure: sky ~0.02 nit, moon disc blooms.
                 var sky = profile.Add<HDRISky>(true);
                 if (cube != null) sky.hdriSky.value = cube;
                 sky.skyIntensityMode.value = SkyIntensityMode.Exposure;
-                sky.exposure.value = -3.5f;       // dim pure-sky HDRI down to a night sky
+                sky.exposure.value = -2.6f;
                 sky.multiplier.value = 1f;
-                sky.rotation.value = 200f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] hdri sky: " + e.Message); }
+                sky.rotation.value = 85f;
+            });
 
-            try
+            Try("fog", () =>
             {
                 var fog = profile.Add<Fog>(true);
                 fog.enabled.value = true;
                 fog.enableVolumetricFog.value = true;
-                fog.meanFreePath.value = 60f;
+                fog.meanFreePath.value = 55f;               // dense, ~150 m visibility
                 fog.baseHeight.value = 0f;
-                fog.maximumHeight.value = 60f;
-                fog.maxFogDistance.value = 2000f;
+                fog.maximumHeight.value = 90f;
+                fog.maxFogDistance.value = 1500f;
                 fog.colorMode.value = FogColorMode.ConstantColor;
-                fog.color.value = new Color(0.02f, 0.025f, 0.04f);
-                fog.albedo.value = new Color(0.32f, 0.38f, 0.5f);
-                fog.anisotropy.value = 0.55f;          // headlight beams glow forward
-                fog.depthExtent.value = 120f;
-                fog.globalLightProbeDimmer.value = 0.6f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] fog: " + e.Message); }
+                fog.color.value = new Color(0.012f, 0.016f, 0.026f);
+                fog.tint.value = Color.white;
+                fog.albedo.value = new Color(0.62f, 0.68f, 0.78f); // bright scattering = visible headlight / lamp shafts
+                fog.anisotropy.value = 0.62f;               // forward scattering: beams glow towards the viewer
+                fog.depthExtent.value = 140f;
+                fog.globalLightProbeDimmer.value = 0.45f;
+                fog.sliceDistributionUniformity.value = 0.8f;
+                fog.denoisingMode.value = FogDenoisingMode.Gaussian;
+                Quality(fog, 1);
+            });
 
-            try
-            {
+            Try("exposure", () =>
+            {   // eye adaptation in a narrow, physically plausible night window (EV100 -1.6 .. 0.3)
                 var ex = profile.Add<Exposure>(true);
-                ex.mode.value = ExposureMode.Fixed;
-                ex.fixedExposure.value = -1f;     // night EV100; raise toward 0..1 to darken, lower to brighten
+                ex.mode.value = ExposureMode.AutomaticHistogram;
+                ex.meteringMode.value = MeteringMode.CenterWeighted;
+                ex.limitMin.value = -1.6f;
+                ex.limitMax.value = 0.3f;
                 ex.compensation.value = 0f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] exposure: " + e.Message); }
+                ex.histogramPercentages.value = new Vector2(45f, 92f);
+                ex.adaptationMode.value = AdaptationMode.Progressive;
+                ex.adaptationSpeedDarkToLight.value = 1.6f;
+                ex.adaptationSpeedLightToDark.value = 0.9f;
+                ex.fixedExposure.value = -1f;
+            });
 
-            try
-            {
-                var bloom = profile.Add<Bloom>(true);
-                bloom.intensity.value = 0.35f; bloom.scatter.value = 0.7f; bloom.threshold.value = 0.8f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] bloom: " + e.Message); }
-            try
-            {
-                var vig = profile.Add<Vignette>(true);
-                vig.intensity.value = 0.35f; vig.smoothness.value = 0.45f; vig.color.value = Color.black;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] vignette: " + e.Message); }
-            try
-            {
-                var fg = profile.Add<FilmGrain>(true);
-                fg.type.value = FilmGrainLookup.Medium3; fg.intensity.value = 0.35f; fg.response.value = 0.8f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] grain: " + e.Message); }
-            try
+            Try("tonemap", () =>
             {
                 var tm = profile.Add<Tonemapping>(true);
                 tm.mode.value = TonemappingMode.ACES;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] tonemap: " + e.Message); }
-            try
+            });
+
+            Try("grade", () =>
+            {   // night grade: teal-blue moonlit shadows vs sodium-orange practicals
+                var ca = profile.Add<ColorAdjustments>(true);
+                ca.contrast.value = 14f;
+                ca.saturation.value = -8f;
+                ca.postExposure.value = 0f;
+                var wb = profile.Add<WhiteBalance>(true);
+                wb.temperature.value = -6f;
+                wb.tint.value = 2f;
+                var st = profile.Add<SplitToning>(true);
+                st.shadows.value = new Color(0.36f, 0.52f, 0.6f);
+                st.highlights.value = new Color(0.64f, 0.53f, 0.42f);
+                st.balance.value = -12f;
+                var smh = profile.Add<ShadowsMidtonesHighlights>(true);
+                smh.shadows.value = new Vector4(0.94f, 1f, 1.08f, 0f);
+                smh.midtones.value = new Vector4(1f, 1f, 1f, 0f);
+                smh.highlights.value = new Vector4(1.05f, 1f, 0.95f, 0f);
+            });
+
+            Try("bloom", () =>
+            {
+                var bloom = profile.Add<Bloom>(true);
+                bloom.intensity.value = 0.3f;
+                bloom.scatter.value = 0.72f;
+                bloom.threshold.value = 0.9f;
+                bloom.anamorphic.value = true;
+                var dirt = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LookTex}/lens_dirt.png");
+                if (dirt != null) { bloom.dirtTexture.value = dirt; bloom.dirtIntensity.value = 2.5f; }
+                Quality(bloom, 1);
+            });
+            Try("vignette", () =>
+            {
+                var vig = profile.Add<Vignette>(true);
+                vig.intensity.value = 0.3f; vig.smoothness.value = 0.42f; vig.color.value = Color.black;
+            });
+            Try("grain", () =>
+            {
+                var fg = profile.Add<FilmGrain>(true);
+                fg.type.value = FilmGrainLookup.Medium3; fg.intensity.value = 0.22f; fg.response.value = 0.75f;
+            });
+            Try("CA", () =>
             {
                 var ca = profile.Add<ChromaticAberration>(true);
-                ca.intensity.value = 0.1f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] CA: " + e.Message); }
-            try
+                ca.intensity.value = 0.06f;
+            });
+            Try("motion blur", () =>
+            {
+                var mb = profile.Add<MotionBlur>(true);
+                mb.intensity.value = 0.25f;
+                mb.maximumVelocity.value = 160f;
+                Quality(mb, 0);
+            });
+            Try("ssao", () =>
             {
                 var ao = profile.Add<ScreenSpaceAmbientOcclusion>(true);
-                ao.intensity.value = 1.2f;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] ssao: " + e.Message); }
-            try
+                ao.intensity.value = 0.9f;
+                ao.radius.value = 1.2f;
+                ao.directLightingStrength.value = 0.2f;
+                Quality(ao, 1);
+            });
+            Try("ssr", () =>
+            {
+                var ssr = profile.Add<ScreenSpaceReflection>(true);
+                ssr.enabled.value = true;
+                ssr.reflectSky.value = true;
+                ssr.minSmoothness = 0.55f;
+                ssr.smoothnessFadeStart = 0.65f;
+                ssr.screenFadeDistance.value = 0.12f;
+                Quality(ssr, 1);
+            });
+            Try("contact shadows", () =>
             {
                 var cs = profile.Add<ContactShadows>(true);
                 cs.enable.value = true;
-            }
-            catch (Exception e) { Debug.LogWarning("[Setup] contact shadows vol: " + e.Message); }
+                cs.length.value = 0.2f;
+                cs.opacity.value = 0.9f;
+                cs.maxDistance.value = 40f;
+                cs.fadeDistance.value = 8f;
+            });
+            Try("shadows", () =>
+            {
+                var sh = profile.Add<HDShadowSettings>(true);
+                sh.maxShadowDistance.value = 150f;
+                sh.cascadeShadowSplitCount.value = 3;
+            });
 
             foreach (var c in profile.components)
             {

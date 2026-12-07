@@ -279,7 +279,7 @@ namespace DarkRoad.EditorTools
         static void BuildSurfaceMaterials()
         {
             // Road: asphalt_01, wet (raised smoothness) + puddle / edge-dirt detail map along the road (UV0.v = s / 8.4 m).
-            var road = TexMat("RoadAsphalt", "asphalt_01", new Color(0.5f, 0.5f, 0.52f), 0.42f, 0.84f);
+            var road = TexMat("RoadAsphalt", "asphalt_01", new Color(0.46f, 0.46f, 0.48f), 0.5f, 0.9f);
             road.SetTextureScale("_BaseColorMap", new Vector2(2f, 2f));
             var det = T(TEX + "/road_wear_detail.png");
             if (det != null)

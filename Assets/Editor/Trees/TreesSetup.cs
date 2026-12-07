@@ -180,7 +180,7 @@ namespace DarkRoad.EditorTools
                 foreach (var m in new[] { nee, dead })
                 {
                     m.SetFloat("_MaterialID", (float)MaterialId.LitTranslucent);
-                    if (m.HasProperty("_Thickness")) m.SetFloat("_Thickness", 0.22f);
+                    if (m.HasProperty("_Thickness")) m.SetFloat("_Thickness", 0.35f);
                     if (m.HasProperty("_TransmissionEnable")) m.SetFloat("_TransmissionEnable", 1f);
                     HDMaterial.SetDiffusionProfile(m, foliage);
                     HDShaderUtils.ResetMaterialKeywords(m);
