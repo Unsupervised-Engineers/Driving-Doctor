@@ -31,6 +31,7 @@ Material:
   - _MASKMAP
   - _NORMALMAP
   - _TERRAIN_8_LAYERS
+  - _TERRAIN_BLEND_HEIGHT
   - _TERRAIN_INSTANCED_PERPIXEL_NORMAL
   m_InvalidKeywords: []
   m_LightmapFlags: 4
@@ -56,9 +57,9 @@ Material:
     m_Floats:
     - _AddPrecomputedVelocity: 0
     - _CullMode: 2
-    - _EnableHeightBlend: 0
+    - _EnableHeightBlend: 1
     - _EnableInstancedPerPixelNormal: 1
-    - _HeightTransition: 0
+    - _HeightTransition: 0.25
     - _ReceivesSSR: 1
     - _SpecularOcclusionMode: 1
     - _StencilRef: 0

@@ -19,7 +19,7 @@ namespace DarkRoad
     public static class Forest
     {
         public const float CellSize = 96f;
-        public const float Spacing = 6.6f;          // jittered grid spacing (m) — main density knob
+        public const float Spacing = 5.9f;          // jittered grid spacing (m) — main density knob
         public static int TreeCount;
         public static readonly List<Vector3> TreePositions = new List<Vector3>();
         public static int DebrisCount;
@@ -74,8 +74,8 @@ namespace DarkRoad
                     if (rd < hw + 7f) continue;
                     if (WorldBuilder.InPad(x, z, 3f)) continue;
                     float clearing = Mathf.PerlinNoise(x * 0.021f + 3.3f, z * 0.021f + 7.7f);
-                    if (clearing < 0.3f && rd > hw + 14f) continue;
-                    if (clearing < 0.38f && wRand < 0.5f && rd > hw + 14f) continue;   // thinning at clearing edges
+                    if (clearing < 0.24f && rd > hw + 14f) continue;
+                    if (clearing < 0.32f && wRand < 0.5f && rd > hw + 14f) continue;   // thinning at clearing edges
 
                     int v = PickVariant(x, z, rd - hw, vRand);
                     float y = WorldBuilder.GroundHeight(x, z);
@@ -129,9 +129,9 @@ namespace DarkRoad
             {
                 var p = TreePositions[i];
                 float rd = WorldBuilder.RoadDistance(p.x, p.z);
-                float chance = rd < 45f ? 0.75f : rd < 120f ? 0.45f : 0.25f;
+                float chance = rd < 45f ? 0.95f : rd < 120f ? 0.6f : 0.3f;
                 int n = 0;
-                while (U() < chance && n < 3) { n++; chance *= 0.6f; }
+                while (U() < chance && n < 4) { n++; chance *= 0.7f; }
                 for (int k = 0; k < n; k++)
                 {
                     float a = U() * 6.2832f, d = Mathf.Lerp(1.6f, 4.2f, U());
@@ -143,13 +143,13 @@ namespace DarkRoad
             {   // road-edge fringe: a broken line of young firs / seedlings between the shoulder and the first trunks
                 var road = GameRefs.Road;
                 if (road != null)
-                    for (float sPos = 0f; sPos < road.Length; sPos += 2.2f + U() * 2.5f)
+                    for (float sPos = 0f; sPos < road.Length; sPos += 1.6f + U() * 2.2f)
                     {
                         Vector3 c = road.GetPoint(sPos), rgt = road.GetRight(sPos);
                         for (int side = -1; side <= 1; side += 2)
                         {
-                            if (U() < 0.35f) continue;
-                            float off = hw + Mathf.Lerp(4.6f, 8.5f, U());
+                            if (U() < 0.2f) continue;
+                            float off = hw + Mathf.Lerp(4.6f, 9.5f, U());
                             float x = c.x + rgt.x * off * side, z = c.z + rgt.z * off * side;
                             if (!UgOk(x, z)) continue;
                             if (Mathf.PerlinNoise(x * 0.05f + 1.7f, z * 0.05f + 9.1f) < 0.32f) continue;   // gaps
@@ -379,7 +379,7 @@ namespace DarkRoad
             new Variant { name = "SpruceSparse", height = 19f, crownBase = 0.48f, radius = 2.5f, trunkR = 0.25f, step = 0.70f, cards = 4, droop = 0.50f, seed = 53, weight = 0.08f },
             new Variant { name = "Snag",         height = 13f, crownBase = 0.30f, radius = 1.8f, trunkR = 0.24f, step = 0.60f, cards = 0, droop = 0.50f, seed = 67, weight = 0.05f, dead = true },
             // undergrowth (never picked by Forest.PickVariant; planted by the undergrowth pass, culled early, no LOD2)
-            new Variant { name = "Sapling",      height = 2.8f, crownBase = 0.06f, radius = 0.95f, trunkR = 0.045f, step = 0.26f, cards = 4, droop = 0.22f, seed = 71, weight = 0f, small = true },
+            new Variant { name = "Sapling",      height = 3.4f, crownBase = 0.06f, radius = 0.95f, trunkR = 0.045f, step = 0.26f, cards = 4, droop = 0.22f, seed = 71, weight = 0f, small = true },
             new Variant { name = "Bush",         height = 1.3f, crownBase = 0.0f, radius = 0.95f, trunkR = 0.03f, step = 0.18f, cards = 5, droop = 0.16f, seed = 83, weight = 0f, small = true },
         };
         public const int Sapling = 6, Bush = 7;

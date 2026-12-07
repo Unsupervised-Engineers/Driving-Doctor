@@ -9,7 +9,7 @@ TerrainLayer:
   m_Name: TL0_forest_leaves_04
   m_DiffuseTexture: {fileID: 2800000, guid: 7a3148ca9a71b584390dd1bb8398370f, type: 3}
   m_NormalMapTexture: {fileID: 2800000, guid: 734e81505a38dad418f9540eee95f07d, type: 3}
-  m_MaskMapTexture: {fileID: 2800000, guid: 31e59e67cd54ae343ac0b318cc791e63, type: 3}
+  m_MaskMapTexture: {fileID: 2800000, guid: 28157d35c56fede4c80069c8c4f35429, type: 3}
   m_TileSize: {x: 3.2, y: 3.2}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 0}

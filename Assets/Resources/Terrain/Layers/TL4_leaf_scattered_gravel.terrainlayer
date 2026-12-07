@@ -9,7 +9,7 @@ TerrainLayer:
   m_Name: TL4_leaf_scattered_gravel
   m_DiffuseTexture: {fileID: 2800000, guid: e3cadd7c9e7021548a31fc803fe40416, type: 3}
   m_NormalMapTexture: {fileID: 2800000, guid: 5c5ca9fdfcdfff148824f52520872e95, type: 3}
-  m_MaskMapTexture: {fileID: 2800000, guid: 304eee34082509f4092eabeee6192ca1, type: 3}
+  m_MaskMapTexture: {fileID: 2800000, guid: d146fc1f3c282214d8d3cf9b4bd44e74, type: 3}
   m_TileSize: {x: 2.2, y: 2.2}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 0}

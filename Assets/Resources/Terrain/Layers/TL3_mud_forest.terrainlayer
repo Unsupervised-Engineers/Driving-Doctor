@@ -9,7 +9,7 @@ TerrainLayer:
   m_Name: TL3_mud_forest
   m_DiffuseTexture: {fileID: 2800000, guid: af613cb8da9902f419ab4a388eab99d4, type: 3}
   m_NormalMapTexture: {fileID: 2800000, guid: d2a183843ec601d48964ad09033c1e85, type: 3}
-  m_MaskMapTexture: {fileID: 2800000, guid: a7c533f77476c8c4fafa6f3f3100261e, type: 3}
+  m_MaskMapTexture: {fileID: 2800000, guid: e09633ff7634efa469187624461f398e, type: 3}
   m_TileSize: {x: 3, y: 3}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 0}
