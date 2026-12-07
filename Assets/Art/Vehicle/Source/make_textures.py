@@ -110,7 +110,33 @@ def glass_dirt():
     rgb.save(os.path.join(OUT, "glass_dirt.png"))
 
 
+def headlight_cookie():
+    """Low-beam pattern (grayscale): sharp horizontal cut-off slightly above centre, 15 deg step-up on the right
+    (kerb side), hot spot just below the cut-off, soft round falloff, faint lens streaks. Saved into Resources."""
+    S = 256
+    img = Image.new("L", (S, S), 0)
+    px = img.load()
+    for y in range(S):
+        for x in range(S):
+            u = (x + 0.5) / S * 2 - 1        # -1 left .. 1 right
+            v = 1 - (y + 0.5) / S * 2        # -1 bottom .. 1 top
+            r = math.sqrt(u * u + v * v)
+            fall = max(0.0, 1 - r) ** 0.9
+            cut = 0.06 + (max(0.0, u - 0.05) * 0.27 if u > 0.05 else 0)  # step-up on the right
+            edge = 1 / (1 + math.exp((v - cut) * 60))                   # sharp cut-off
+            spill = 0.10 * max(0.0, 1 - r) ** 2                          # a little light above the cut (fog)
+            hot = math.exp(-((u * 1.6) ** 2 + ((v + 0.05) * 4.5) ** 2)) * 0.6
+            streak = 1 + 0.06 * math.sin(u * 40) * math.exp(-(v * 3) ** 2)
+            val = (fall * 0.75 + hot) * edge * streak + spill
+            px[x, y] = int(max(0, min(1, val)) * 255)
+    img = img.filter(ImageFilter.GaussianBlur(1.0))
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "Resources", "Vehicle")
+    os.makedirs(out, exist_ok=True)
+    img.convert("RGB").save(os.path.join(out, "HeadlightCookie.png"))
+
+
 if __name__ == "__main__":
+    headlight_cookie()
     gauge("gauge_speed", 160, 20, 10, "km/h", "SPEED", None, 1)
     gauge("gauge_tach", 8000, 1000, 500, "x1000 r/min", "RPM", 6500, 1000)
     glass_dirt()

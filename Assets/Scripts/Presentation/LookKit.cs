@@ -26,6 +26,8 @@ namespace DarkRoad
         /// LookRuntime rotates the HDRI sky so the visible moon sits above the scene's directional (moon) light.
         public static float SkyMoonAzimuth = 125.6f;
         public static bool AutoAlignSky = true;
+        /// Runtime watcher adds a lens flare once to every non-directional light whose name contains "Lamp" (street lamps).
+        public static bool AutoFlareLamps = true;
 
         // ---------------------------------------------------------------- textures
         static Texture2D cookie; static bool cookieTried;
@@ -309,7 +311,7 @@ namespace DarkRoad
         readonly HashSet<int> done = new HashSet<int>();
         Camera[] buf = new Camera[16];
         float next;
-        bool skyAligned;
+        bool skyAligned, lampsDone;
 
         void AlignSky()
         {
@@ -357,6 +359,17 @@ namespace DarkRoad
             {
                 foreach (var l in GameRefs.Car.GetComponentsInChildren<Light>(true))
                     if (l.type == LightType.Spot && l.name.StartsWith("Headlight") && l.cookie == null) LookKit.SetupHeadlight(l);
+            }
+            if (LookKit.AutoFlareLamps && !lampsDone && Time.timeSinceLevelLoad > 0.5f)
+            {
+                lampsDone = true;
+                foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (l.type == LightType.Directional || l.name.IndexOf("Lamp", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (l.GetComponent<LensFlareComponentSRP>() != null) continue;
+                    if (GameRefs.Car != null && l.transform.IsChildOf(GameRefs.Car.transform)) continue;
+                    LookKit.AddFlare(l, 0.8f, 1f);
+                }
             }
         }
     }

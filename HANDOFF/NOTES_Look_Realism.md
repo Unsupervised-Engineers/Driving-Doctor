@@ -23,6 +23,10 @@ LookKit.WetVariant(Material m, float wetness01)   // cached clone: darker albedo
 LookKit.AutoConfigureCameras = true;    // a runtime watcher configures every enabled camera ONCE: screen cameras -> ConfigureMainCamera,
                                         // RenderTexture cameras WITHOUT customRenderingSettings -> ConfigureCheapCamera. Set false to opt out,
                                         // or set hd.customRenderingSettings yourself before the first frame to keep your own settings.
+LookKit.AutoSetupHeadlights = true;     // car lights named "Headlight*" (spot, no cookie yet) get SetupHeadlight once
+LookKit.AutoFlareLamps = true;          // ~0.5 s after load, every non-directional light named "*Lamp*" (not on the car) gets AddFlare
+LookKit.AutoAlignSky = true;            // rotates the HDRI so its moon sits above the first active directional light
+LookKit.SetRenderScale(float percent)   // force the dynamic-res percentage (50..100)
 ```
 Materials: keep using `Mats.Get(name)`. The library in `Assets/Resources/Materials` is listed below (updated when finished).
 

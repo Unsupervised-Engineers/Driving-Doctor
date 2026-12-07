@@ -54,9 +54,11 @@ def MI(name):
     return ML.index(name)
 
 
-def finish(name, bm, smooth_angle=40, uv_scale=1.0):
+def finish(name, bm, smooth_angle=40, uv_scale=1.0, recalc=True):
     """bmesh -> object with ALL materials in ML order (indices = ML.index)."""
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    if recalc:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     uvl = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         n = f.normal
@@ -180,7 +182,7 @@ def loft(rings, mi=0, cap=True, closed=True):
                 f.material_index = mi
             except ValueError:
                 pass
-    bm.normal_update()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
 
 
@@ -245,6 +247,12 @@ def obj_from_bm(name, bm):
     return ob
 
 
+def vol(ob, tag=""):
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    print("[vol]", tag, ob.name, round(bm.calc_volume(signed=True), 4), len(bm.faces), "manifold:", all(e.is_manifold for e in bm.edges))
+    bm.free()
+
+
 def apply_all(ob):
     dg = bpy.context.evaluated_depsgraph_get()
     ev = ob.evaluated_get(dg)
@@ -260,12 +268,15 @@ def boolean(target, cutter, op='DIFFERENCE'):
     m.operation = op
     m.object = cutter
     m.solver = 'EXACT'
+    m.use_self = True
     try:
         m.material_mode = 'INDEX'
     except Exception:
         pass
     cutter.hide_render = True
+    vol(cutter, "cutter"); vol(target, "before " + op)
     apply_all(target)
+    vol(target, "after")
     bpy.data.objects.remove(cutter)
 
 
@@ -623,7 +634,7 @@ for s in (-1, 1):
     side_glass([(-0.465, 1.035), (-0.465, 1.435), (-1.205, 1.435), (-1.205, 1.035)], s)
     side_glass([(-1.315, 1.035), (-1.315, 1.43), (-1.865, 1.425), (-1.965, 1.035)], s)
 quad([(-0.69, 1.08, -2.065), (0.69, 1.08, -2.065), (0.69, 1.42, -2.015), (-0.69, 1.42, -2.015)])
-GLASS = finish("Glass", g)
+GLASS = finish("Glass", g, recalc=False)
 
 # ================================================================== lenses (separate renderers: toggled / swapped by C#)
 for s, nm in ((-1, "L"), (1, "R")):
