@@ -256,6 +256,7 @@ namespace DarkRoad
             Material letterRed = StopKit.Opt("Stops_LetterRed"), letterRedDead = StopKit.Opt("Stops_LetterRedDead");
             Material letterAmb = StopKit.Opt("Stops_LetterAmber"), letterAmbDead = StopKit.Opt("Stops_LetterAmberDead");
             Color cool = new Color(0.82f, 0.93f, 1f);
+            Material red = StopKit.C("Stops_RedPaint", new Color(0.6f, 0.08f, 0.05f), 0.4f), white = StopKit.C("Stops_WhitePaint", new Color(0.8f, 0.8f, 0.78f), 0.4f);
 
             // ---------------- canopy ----------------
             float cx0 = HW + 0.7f, cx1 = HW + 9.7f, ccx = (cx0 + cx1) * 0.5f, cz = 7.5f, deckY = 4.6f;
@@ -397,7 +398,7 @@ namespace DarkRoad
             Prop("barrel", kx1 + 0.8f, -3.5f, 10f, new Vector3(0.5f, 0.88f, 0.5f), barrelFb, true);
             Prop("barrel", kx1 + 1.4f, -2.9f, 80f, new Vector3(0.5f, 0.88f, 0.5f), barrelFb, true);
             Prop("barrel", kx1 + 0.85f, -2.35f, 150f, new Vector3(0.5f, 0.88f, 0.5f), barrelFb, true);
-            var tipped = Prop("barrel_red", kx1 + 1.9f, -4.6f, 0f, new Vector3(0.56f, 0.88f, 0.56f), red: true);
+            var tipped = Prop("barrel_red", kx1 + 1.9f, -4.6f, 0f, new Vector3(0.56f, 0.88f, 0.56f), red, true);
             tipped.transform.localRotation = Quaternion.Euler(90f, 35f, 0f);
             tipped.transform.localPosition += Vector3.up * 0.28f;
             for (int i = 0; i < 3; i++)
@@ -450,9 +451,6 @@ namespace DarkRoad
             checkpointLocal = new Vector3(kx0 - 1.6f, 0f, -1.0f);
             return new Vector3(kx0 - 0.95f, Sy(kx0 - 0.95f, -3.7f) + 1.0f, -3.7f);
         }
-
-        GameObject Prop(string id, float x, float z, float yaw, Vector3 fbSize, bool red)
-            => Prop(id, x, z, yaw, fbSize, StopKit.C("Stops_RedPaint", new Color(0.6f, 0.08f, 0.05f), 0.4f), true);
 
         void FrontPiece(string name, float x, float z0, float z1, float y0, float y1, Material m)
             => StopKit.Box(transform, name, new Vector3(x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), new Vector3(0.25f, y1 - y0, z1 - z0), m, true);
