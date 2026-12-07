@@ -593,7 +593,7 @@ namespace DarkRoad
                 Quaternion rot = Quaternion.Euler(0f, Yaw(road.GetTangent(sa)) + 9f, 3f);
                 Prop("covered_car", p, rot, true);
                 var ty = Prop("old_tyre", Ground(sa + 4.2f, HW + 4.6f), Quaternion.Euler(0, Rr(0, 360), 78f), false);
-                if (ty) ty.transform.position += Vector3.up * 0.1f;
+                if (ty) ty.transform.position += Vector3.up * 0.3f;
             }
             // 2) crash scene: car nosed into the trees on the left, skid marks leading off the lane
             {
@@ -602,7 +602,7 @@ namespace DarkRoad
                 Vector3 p = Ground(sc, -(HW + 4.2f)) + Vector3.down * 0.15f;
                 Quaternion rot = Quaternion.Euler(-5f, Yaw(road.GetTangent(sc)) - 38f, -4f);
                 Prop("covered_car", p, rot, true);
-                Prop("old_tyre", Ground(sc - 6f, -(HW + 1.9f)) + Vector3.up * 0.08f, Quaternion.Euler(90f, Rr(0, 360), 0f), false);
+                Prop("old_tyre", Ground(sc - 6f, -(HW + 1.9f)) + Vector3.up * 0.02f, Quaternion.Euler(Rr(-6f, 6f), Rr(0, 360), Rr(-6f, 6f)), false);
                 Cone(Ground(sc - 9f, -(HW + 0.6f)), Quaternion.Euler(0, Rr(0, 360), 86f));
                 CrashSkidS = sc;
             }
@@ -660,7 +660,7 @@ namespace DarkRoad
             {
                 float s = Rr(0.08f, 0.92f) * L; int side = R() < 0.5f ? -1 : 1; float lat = side * Rr(HW + 3.2f, HW + 5.5f);
                 if (!Allowed(s, lat, 4f) || NearPole(s, lat, 3f)) continue;
-                Prop("old_tyre", Ground(s, lat) + Vector3.up * 0.06f, Quaternion.Euler(Rr(80f, 95f), Rr(0, 360), 0), false);
+                Prop("old_tyre", Ground(s, lat) + Vector3.up * 0.01f, Quaternion.Euler(Rr(-8f, 8f), Rr(0, 360), Rr(-8f, 8f)), false);
             }
             for (int i = 0; i < 2; i++)
             {

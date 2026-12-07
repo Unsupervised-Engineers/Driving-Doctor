@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &5431025957292145761
+--- !u!1 &3762867071690160463
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,9 +8,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5595725640254339628}
-  - component: {fileID: 4255822263892309304}
-  - component: {fileID: 8632492526583952440}
+  - component: {fileID: 6687538655938210932}
+  - component: {fileID: 5706603825946719257}
+  - component: {fileID: 8381979760908371100}
   m_Layer: 0
   m_Name: fern_02_1
   m_TagString: Untagged
@@ -18,13 +18,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5595725640254339628
+--- !u!4 &6687538655938210932
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5431025957292145761}
+  m_GameObject: {fileID: 3762867071690160463}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -33,21 +33,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &4255822263892309304
+--- !u!33 &5706603825946719257
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5431025957292145761}
+  m_GameObject: {fileID: 3762867071690160463}
   m_Mesh: {fileID: 4300000, guid: 5afbe3f0e972ea9459b5cb2d4ba72613, type: 2}
---- !u!23 &8632492526583952440
+--- !u!23 &8381979760908371100
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5431025957292145761}
+  m_GameObject: {fileID: 3762867071690160463}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 1

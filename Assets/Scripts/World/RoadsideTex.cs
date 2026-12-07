@@ -250,7 +250,7 @@ namespace DarkRoad
         {
             var c = Diamond(Yellow);
             Color k = Black;
-            c.Ellipse(new Vector2(240, 245), 92, 40, 14, k);                       // body
+            c.Ellipse(new Vector2(240, 242), 90, 31, 12, k);                       // body
             c.Poly(new[] { new Vector2(290, 250), new Vector2(318, 300), new Vector2(338, 338), new Vector2(358, 330), new Vector2(330, 278), new Vector2(318, 238) }, k); // neck
             c.Ellipse(new Vector2(355, 336), 30, 15, -22, k);                     // head
             c.Ellipse(new Vector2(335, 362), 12, 6, 70, k);                       // ear
@@ -261,7 +261,7 @@ namespace DarkRoad
             c.Line(new[] { new Vector2(292, 222), new Vector2(330, 172), new Vector2(366, 152) }, 9f, k);
             c.Line(new[] { new Vector2(178, 230), new Vector2(132, 190), new Vector2(96, 166) }, 10f, k);  // hind legs
             c.Line(new[] { new Vector2(196, 218), new Vector2(160, 168), new Vector2(122, 140) }, 10f, k);
-            c.Ellipse(new Vector2(160, 228), 40, 30, 20, k);                      // haunch
+            c.Ellipse(new Vector2(165, 228), 36, 25, 25, k);                      // haunch
             c.Line(new[] { new Vector2(150, 262), new Vector2(136, 280) }, 7f, k);  // tail
             Wear(c, 31, 0.6f, 0.15f);
             return c;

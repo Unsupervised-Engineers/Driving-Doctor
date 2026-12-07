@@ -52,9 +52,39 @@ namespace DarkRoad
             GameRefs.Lab = lab;
             var task = go.AddComponent<LabTask>();
             task.Setup(lab);
+            lab.Safe("interior volume", lab.BuildInteriorVolume);
             lab.Safe("interior dressing", lab.DressInterior);
             lab.Safe("exterior compound", lab.BuildExterior);
             return lab;
+        }
+
+        // Indoors the sky ambient probe lights every wall evenly (blue wash). A global volume, weighted in only while the
+        // main camera is inside the building, cuts indirect diffuse + sky reflections so only practical lights read.
+        UnityEngine.Rendering.Volume interiorVolume;
+
+        void BuildInteriorVolume()
+        {
+            var go = new GameObject("InteriorVolume");
+            go.transform.SetParent(root, false);
+            interiorVolume = go.AddComponent<UnityEngine.Rendering.Volume>();
+            interiorVolume.isGlobal = true;
+            interiorVolume.priority = 50f;
+            interiorVolume.weight = 0f;
+            var prof = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+            var ilc = prof.Add<UnityEngine.Rendering.HighDefinition.IndirectLightingController>(true);
+            ilc.indirectDiffuseLightingMultiplier.Override(0.1f);
+            ilc.reflectionLightingMultiplier.Override(0.3f);
+            interiorVolume.sharedProfile = prof;
+        }
+
+        void LateUpdate()
+        {
+            if (interiorVolume == null) return;
+            var cam = GameRefs.MainCamera != null ? GameRefs.MainCamera : Camera.main;
+            if (cam == null || !cam.isActiveAndEnabled) cam = Camera.main;
+            float target = cam != null && Mathf.Abs(cam.transform.position.x) < Half - 0.3f && Mathf.Abs(cam.transform.position.z) < Half - 0.3f
+                           && cam.transform.position.y < Height ? 1f : 0f;
+            interiorVolume.weight = Mathf.MoveTowards(interiorVolume.weight, target, Time.deltaTime * 4f);
         }
 
         void Safe(string what, System.Action a)

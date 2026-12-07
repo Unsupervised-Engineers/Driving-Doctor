@@ -29,7 +29,7 @@ namespace DarkRoad.EditorTools
             int ok = 0;
             if (BuildPrefab("covered_car", 1.411f, true)) ok++;
             if (BuildPrefab("concrete_road_barrier_02", 1.112f, true)) ok++;
-            if (BuildPrefab("old_tyre", 0.6f, false)) ok++;
+            if (BuildPrefab("old_tyre", 0.165f, false)) ok++;
             AssetDatabase.SaveAssets();
             Debug.Log("[RoadsideSetup] done, prefabs " + ok + "/3");
         }
@@ -220,7 +220,7 @@ namespace DarkRoad.EditorTools
                     m.SetFloat("_AffectMetal", 0f); m.SetFloat("_AffectAO", 0f); m.SetFloat("_AffectEmission", 0f);
                     m.SetFloat("_SmoothnessRemapMin", 0f); m.SetFloat("_SmoothnessRemapMax", 1f);
 
-                    m.SetInteger("_DrawOrder", Array.IndexOf(order, id));
+                    m.SetFloat("_DrawOrder", Array.IndexOf(order, id));
                     m.enableInstancing = true;
                 });
             }

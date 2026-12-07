@@ -22,7 +22,7 @@ namespace DarkRoad
         {
             LabKit.Mat("Lab_Floor", new Color(0.3f, 0.31f, 0.3f), 0.45f),
             LabKit.Mat("Lab_RoomFloor", new Color(0.33f, 0.34f, 0.34f), 0.4f),
-            LabKit.Mat("Lab_Ceiling", new Color(0.25f, 0.25f, 0.24f), 0.2f),
+            LabKit.Mat("Lab_CeilingTile", new Color(0.4f, 0.4f, 0.38f), 0.2f),
             LabKit.Mat("Lab_WallTile", new Color(0.55f, 0.6f, 0.56f), 0.6f),
             LabKit.Mat("Lab_WallPlaster", new Color(0.45f, 0.45f, 0.42f), 0.2f),
             LabKit.Mat("Lab_Skirting", new Color(0.05f, 0.05f, 0.05f), 0.35f),
@@ -146,12 +146,16 @@ namespace DarkRoad
             LabKit.MeshObject("LabShell", root, mb.ToMesh("LabShell"), ShellMats(), true);
         }
 
+        static float Hash(float a, float b) { float h = Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f; return h - Mathf.Floor(h); }
+
         static void InnerFace(LabKit.MeshBuild mb, Vector3 fc, Vector3 n, float w, float top)
         {
-            mb.Rect(S_Skirt, new Vector3(fc.x, 0.06f, fc.z) + n * 0.008f, n, Vector3.up, w, 0.12f);
-            mb.Rect(S_Tile, new Vector3(fc.x, (0.12f + 1.25f) * 0.5f, fc.z), n, Vector3.up, w, 1.13f);
-            mb.Rect(S_Trim, new Vector3(fc.x, 1.28f, fc.z) + n * 0.01f, n, Vector3.up, w, 0.06f);
-            mb.Rect(S_Plaster, new Vector3(fc.x, (1.31f + top) * 0.5f, fc.z), n, Vector3.up, w, top - 1.31f);
+            // random UV offset per wall face so the stain pattern never lines up between segments
+            Vector2 off = new Vector2(Hash(fc.x + n.z * 3.1f, fc.z + n.x * 1.7f) * 11f, Hash(fc.z - n.x, fc.x + n.z) * 7f);
+            mb.Rect(S_Skirt, new Vector3(fc.x, 0.06f, fc.z) + n * 0.008f, n, Vector3.up, w, 0.12f, off);
+            mb.Rect(S_Tile, new Vector3(fc.x, (0.12f + 1.25f) * 0.5f, fc.z), n, Vector3.up, w, 1.13f, new Vector2(off.x, 0f));
+            mb.Rect(S_Trim, new Vector3(fc.x, 1.28f, fc.z) + n * 0.01f, n, Vector3.up, w, 0.06f, off);
+            mb.Rect(S_Plaster, new Vector3(fc.x, (1.31f + top) * 0.5f, fc.z), n, Vector3.up, w, top - 1.31f, off);
         }
 
         static void OuterFace(LabKit.MeshBuild mb, Vector3 fc, Vector3 n, float w)
@@ -295,7 +299,14 @@ namespace DarkRoad
         }
 
         // ---------------------------------------------------------------- lighting
-        bool IsLightCell(int i, int j) => !InRoom(i, j) && (i * 3 + j * 2) % 5 == 0;
+        // lit tube on a lattice, but whole sections are dead (no light) so corridors fall into black between pools of light
+        bool IsLightCell(int i, int j)
+        {
+            if (InRoom(i, j) || (i * 3 + j * 2) % 5 != 0) return false;
+            if ((i == 5 && j == 0) || (i == 5 && j == 5)) return true;
+            return (i * 5 + j * 7) % 3 != 0;
+        }
+        static readonly Vector2Int[] EmergencyCells = { new Vector2Int(1, 3), new Vector2Int(8, 2), new Vector2Int(2, 7), new Vector2Int(9, 8), new Vector2Int(6, 6), new Vector2Int(10, 4), new Vector2Int(3, 10) };
 
         void BuildLights()
         {
@@ -328,11 +339,11 @@ namespace DarkRoad
                 bool alongZ = Open(cl.x, cl.y, 0) || Open(cl.x, cl.y, 2) || !(Open(cl.x, cl.y, 1) || Open(cl.x, cl.y, 3));
                 Vector3 p = CellCenter(cl.x, cl.y, Height - 0.045f);
                 var tube = Cube("FluoTube", root, p - Vector3.up * 0.045f, alongZ ? new Vector3(0.24f, 0.012f, 1.22f) : new Vector3(1.22f, 0.012f, 0.24f), tubeLit, Quaternion.identity);
-                var l = FlickerLight.MakeLight(root, p - Vector3.up * 0.35f, LightType.Point, new Color(0.8f, 0.92f, 1f), 650f, 7.5f, shadows, "Fluorescent");
+                var l = FlickerLight.MakeLight(root, p - Vector3.up * 0.35f, LightType.Point, new Color(0.88f, 1f, 0.95f), 520f, 6.5f, shadows, "Fluorescent");
                 SetVolumetric(l, 0f);
                 var fl = l.gameObject.AddComponent<FlickerLight>();
-                fl.target = l; fl.fixture = tube.GetComponent<Renderer>(); fl.baseIntensity = 650f;
-                fl.dropoutChance = (k % 3 == 0) ? 0.5f : 0.12f;
+                fl.target = l; fl.fixture = tube.GetComponent<Renderer>(); fl.baseIntensity = 520f;
+                fl.dropoutChance = (k % 3 == 0) ? 0.9f : (k % 3 == 1 ? 0.25f : 0.08f);
                 fluorescents.Add(fl);
                 if (k % 3 == 0) SFX.Loop("fluorescent_buzz", l.transform, 0.12f);
             }
@@ -353,6 +364,18 @@ namespace DarkRoad
                 var ap = l.gameObject.AddComponent<AlarmPulse>(); ap.target = l; ap.phase = k * 0.17f;
                 l.gameObject.SetActive(false);
                 alarmLights.Add(l);
+            }
+            // always-on dim red emergency lights in the dead sections
+            var redLit = LabKit.Emis("Lab_LedRed", new Color(1f, 0.08f, 0.05f), 6f);
+            foreach (var ec in EmergencyCells)
+            {
+                Vector3 p = CellCenter(ec.x, ec.y, Height - 0.3f) + new Vector3(-1.2f, 0f, 1.2f);
+                baseMb.Box(0, p + Vector3.up * 0.27f, new Vector3(0.26f, 0.06f, 0.26f), false);
+                LabKit.Cylinder(baseMb, 0, p + Vector3.up * 0.2f, Quaternion.identity, 0.03f, 0.1f, 8);
+                Cube("EmergencyBulb", root, p + Vector3.up * 0.08f, new Vector3(0.18f, 0.14f, 0.18f), redLit, Quaternion.Euler(0f, 45f, 0f));
+                var l = FlickerLight.MakeLight(root, p - Vector3.up * 0.1f, LightType.Point, new Color(1f, 0.07f, 0.03f), 260f, 6f, false, "EmergencyRed");
+                SetVolumetric(l, 0f);
+                var ap = l.gameObject.AddComponent<AlarmPulse>(); ap.target = l; ap.baseIntensity = 260f; ap.speed = 0.6f; ap.phase = ec.x * 0.31f;
             }
             LabKit.MeshObject("AlarmFixtures", root, baseMb.ToMesh("AlarmFixtures"), new[] { LabKit.Mat("Lab_DarkSteel", new Color(0.12f, 0.13f, 0.14f), 0.45f) }, false);
         }
