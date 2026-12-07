@@ -1,0 +1,82 @@
+# Derived textures for Dark Road terrain: grass tuft card (from Poly Haven grass_medium_02 blades, CC0) + road puddle detail map.
+import sys, numpy as np
+from PIL import Image
+from collections import deque
+src, outdir = sys.argv[1], sys.argv[2]
+rng = np.random.default_rng(7)
+
+# ---------- grass tuft card ----------
+im = Image.open(src).convert("RGBA")
+a = np.array(im)
+alpha = a[:, :, 3] > 40
+H, W = alpha.shape
+lab = np.zeros((H, W), np.int32); n = 0; boxes = []
+for y in range(0, H):
+    row = alpha[y]
+    for x in np.nonzero(row & (lab[y] == 0))[0]:
+        if lab[y, x]: continue
+        n += 1; q = deque([(y, x)]); lab[y, x] = n; x0 = x1 = x; y0 = y1 = y; cnt = 0
+        while q:
+            cy, cx = q.popleft(); cnt += 1
+            x0 = min(x0, cx); x1 = max(x1, cx); y0 = min(y0, cy); y1 = max(y1, cy)
+            for dy, dx in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,-1),(1,-1),(-1,1)):
+                ny, nx = cy+dy, cx+dx
+                if 0 <= ny < H and 0 <= nx < W and alpha[ny, nx] and not lab[ny, nx]:
+                    lab[ny, nx] = n; q.append((ny, nx))
+        if cnt > 300: boxes.append((x0, y0, x1, y1, n))
+blades = []
+for (x0, y0, x1, y1, k) in boxes:
+    if (y1 - y0) < 2.5 * (x1 - x0) or (y1 - y0) < 150: continue
+    crop = a[y0:y1+1, x0:x1+1].copy()
+    crop[lab[y0:y1+1, x0:x1+1] != k, 3] = 0
+    blades.append(Image.fromarray(crop))
+print("blades", len(blades))
+S = 512
+card = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+for i in range(50):
+    b = blades[rng.integers(len(blades))]
+    if rng.random() < 0.5: b = b.transpose(Image.FLIP_LEFT_RIGHT)
+    # blades in the atlas: thick end at the bottom? keep as-is, flip vertically half the time is wrong; detect wider end
+    arr = np.array(b)[:, :, 3] > 40
+    top_w = arr[: arr.shape[0]//5].sum(); bot_w = arr[-arr.shape[0]//5:].sum()
+    if top_w > bot_w: b = b.transpose(Image.FLIP_TOP_BOTTOM)
+    h = int(S * rng.uniform(0.45, 0.98)); w = max(4, int(b.width * h / b.height * rng.uniform(0.5, 0.8)))
+    b = b.resize((w, h), Image.LANCZOS).rotate(rng.uniform(-14, 14), resample=Image.BICUBIC, expand=True)
+    x = int(rng.uniform(0.08, 0.92) * S - b.width / 2); y = S - b.height + int(rng.uniform(0, 8))
+    card.alpha_composite(b, (max(-b.width//2, min(S - b.width//2, x)), max(0, y)))
+ca = np.array(card).astype(np.float32)
+m = ca[:, :, 3] > 10
+mean = ca[m, :3].mean(axis=0)
+ca[~m, :3] = mean            # bleed colour into transparent area (no dark fringes)
+# slight darkening toward the root
+ys = np.linspace(0, 1, S)[:, None]
+ca[:, :, :3] *= (0.55 + 0.45 * (1 - ys ** 2))[:, :, None] * 0 + (0.6 + 0.4 * (1 - ys))[:, :, None]
+Image.fromarray(np.clip(ca, 0, 255).astype(np.uint8)).save(outdir + "/grass_tuft_card.png")
+
+# ---------- road puddle / wear detail map (HDRP detail: R albedo, G normalY, B smoothness, A normalX) ----------
+w, h = 256, 2048          # across the 8.4 m road, 64 m along it (tiles along)
+def tile_noise(w, h, cw, ch, seed):
+    r = np.random.default_rng(seed).random((ch, cw))
+    xs = np.arange(w) * cw / w; ys = np.arange(h) * ch / h
+    x0 = np.floor(xs).astype(int); y0 = np.floor(ys).astype(int)
+    fx = xs - x0; fy = ys - y0
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy)
+    x1 = (x0 + 1) % cw; y1 = (y0 + 1) % ch
+    a = r[np.ix_(y0, x0)]; b = r[np.ix_(y0, x1)]; c = r[np.ix_(y1, x0)]; d = r[np.ix_(y1, x1)]
+    top = a + (b - a) * fx[None, :]; bot = c + (d - c) * fx[None, :]
+    return top + (bot - top) * fy[:, None]
+n = tile_noise(w, h, 4, 24, 1) * 0.6 + tile_noise(w, h, 9, 60, 2) * 0.3 + tile_noise(w, h, 24, 180, 3) * 0.1
+u = (np.arange(w) + 0.5) / w                     # 0..1 across the road (left edge .. right edge)
+lat = np.abs(u * 2 - 1)                          # 0 centre .. 1 edge
+ruts = np.exp(-((np.abs(u - 0.5) * 2 - 0.5) / 0.09) ** 2)  # wheel tracks ~ quarter width from centre in each lane
+edge = np.clip((lat - 0.78) / 0.22, 0, 1) ** 1.5
+bias = 0.10 * ruts + 0.16 * edge
+puddle = np.clip((n + bias[None, :] - 0.66) / 0.06, 0, 1)
+wet = np.clip(n * 0.8 + bias[None, :], 0, 1)
+dirt = np.clip(edge[None, :] * (0.6 + 0.6 * tile_noise(w, h, 7, 50, 4)), 0, 1)
+R = 0.5 - 0.10 * puddle - 0.22 * dirt - 0.05 * wet
+B = 0.5 + 0.47 * puddle + 0.12 * wet - 0.18 * dirt * (1 - puddle)
+G = np.full_like(R, 0.5); A = np.full_like(R, 0.5)
+img = np.stack([R, G, B, A], axis=-1)
+Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8), "RGBA").save(outdir + "/road_wear_detail.png")
+print("ok")
