@@ -52,7 +52,7 @@ rock_moss_set_01/02, boulder_01, rock_07, rock_09, street_lamp_01, rollershutter
 - Road wetness: `TerrainSetup.BuildSurfaceMaterials` (RoadAsphalt smoothness remap) and the detail map.
 
 ## Shots / perf
-`Builds/AutoShots/terrain_house.png`, `terrain_road.png`, `terrain_road2.png`, `terrain_verge.png`. The shot camera reported
+`Builds/AutoShots/terrain_house.png`, `terrain_road.png`, `terrain_road2.png`, `terrain_verge.png`. The final build (19:3x IST, with the LOOK + ROADSIDE changes) reported 93–96 fps; earlier builds reported
 65–82 fps on the RTX 4050 with the car (mirrors) in the scene.
 
 ## Known gaps
